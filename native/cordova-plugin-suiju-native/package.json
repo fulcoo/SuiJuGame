@@ -1,0 +1,10 @@
+{
+  "name": "cordova-plugin-suiju-native",
+  "version": "1.0.0",
+  "description": "SuiJuGame minimal Android native bridge",
+  "cordova": {
+    "id": "cordova-plugin-suiju-native",
+    "platforms": ["android"]
+  },
+  "license": "MIT"
+}

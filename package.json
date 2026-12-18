@@ -1,0 +1,64 @@
+{
+  "name": "suiju-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "随聚游戏 - 离线局域网游戏大厅（内置四人两副牌掼蛋）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "build:www": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "cordova:prepare": "npm run build && npx cordova prepare android",
+    "cordova:build": "npm run build && npx cordova build android",
+    "cordova:release": "npm run build && npx cordova build android --release",
+    "android:run": "node scripts/adb-deploy.mjs --build",
+    "android:install": "node scripts/adb-deploy.mjs --install-only"
+  },
+  "dependencies": {
+    "gsap": "^3.12.7",
+    "idb": "^8.0.2",
+    "jsqr": "^1.4.0",
+    "lucide-vue-next": "^0.475.0",
+    "pinia": "^2.3.1",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.1",
+    "@types/node": "^22.13.4",
+    "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.5.14",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "@vitest/coverage-v8": "^3.0.7",
+    "autoprefixer": "^10.4.20",
+    "cordova": "^13.0.0",
+    "cordova-android": "^15.1.0",
+    "cordova-plugin-boogie-webserver": "github:boogie/cordova-plugin-boogie-webserver",
+    "cordova-plugin-suiju-native": "file:native/cordova-plugin-suiju-native",
+    "jsdom": "^26.0.0",
+    "postcss": "^8.5.2",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1",
+    "vitest": "^3.0.7",
+    "vue-tsc": "^2.2.4",
+    "ws": "^8.18.1"
+  },
+  "cordova": {
+    "platforms": [
+      "android"
+    ],
+    "plugins": {
+      "cordova-plugin-boogie-webserver": {},
+      "cordova-plugin-suiju-native": {}
+    }
+  }
+}

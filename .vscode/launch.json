@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "构建并 ADB 安装到手机 (随聚游戏)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/adb-deploy.mjs",
+      "args": ["--build"],
+      "noDebug": true,
+      "autoAttachChildProcesses": false,
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
+      "name": "仅 ADB 安装最新 APK 并启动",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/adb-deploy.mjs",
+      "args": ["--install-only"],
+      "noDebug": true,
+      "autoAttachChildProcesses": false,
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    }
+  ]
+}
