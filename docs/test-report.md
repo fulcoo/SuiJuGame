@@ -1,5 +1,19 @@
 # 自动化测试报告、验收对照与设备兼容性说明
 
+## 底层引擎审查修复与回归测试（2026-12-18）
+
+完成全项目底层联机引擎、6 款游戏状态机/AI、原生安卓插件与存储层的全面审计修复后，自动化验证结果如下：
+
+| 验证类别 | 命令 | 实测结果 | 覆盖内容 |
+|---|---|---|---|
+| TypeScript 严格类型检查 | `npm run typecheck` | 通过（0 错误） | 全量 Vue 组件、引擎、网络与测试源码 |
+| Vitest 单元测试与集成测试 | `npm test` | **11 个测试文件，86 / 86 全部通过** | 6 款游戏引擎规则与 AI 边界回归、客户端生命周期与重连防风暴、LIFO 安卓返回栈、`HostServer` 串行队列与鉴权、Android Cordova 桥接与扩展性 |
+| Vite 生产构建 | `npm run build` | 通过（输出至 `www/`） | 完整生产包与代码分块验证 |
+
+> 注：以上 86 项测试覆盖 Node/模拟 Cordova 环境；`native/cordova-plugin-suiju-native` 中的 Java 修复（Android 10+ `connectToWifi`、NSD 串行解析队列、热点并发锁、`WakeLock`、`ApkDownloadServer` HTTP `Range`）已写入源码，需通过 `npm run cordova:build` / `npm run android:run` 打包至真机进行真机复测。
+
+---
+
 ## 局域网入房复测（2026-12-18）
 
 安卓 17 小米真机建房，Windows 电脑通过 Chromium 直接访问手机的无线地址。验证入房时未使用 USB 转发。修复包为 `release/SuiJuGame-v1.0.0-lan-fix-debug.apk`。

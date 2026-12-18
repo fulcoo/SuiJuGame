@@ -15,24 +15,35 @@
 # 启动 Vite 开发服务器（浏览器调试大厅、牌桌及单人 AI）
 npm run dev
 
+# 仅执行严格 TypeScript 类型检查
+npm run typecheck
+
 # 类型检查与构建 www/ 静态资源
 npm run build
 
-# 运行单元测试（掼蛋规则引擎与 AI）
+# 运行全部 Vitest 测试（单元测试 + 集成测试）
+npm test
+
+# 运行单元测试（各游戏引擎与核心生命周期/返回键测试）
 npm run test:unit
 
-# 运行集成测试（HostServer + GameClient + WebSocket + 扩展性）
+# 运行集成测试（HostServer + GameClient + WebSocket + Android 桥接 + 扩展性）
 npm run test:integration
 
 # 运行 Playwright 端到端测试（会自动打包后或基于 www/ 启动离线宿主服务）
 npm run test:e2e
+
+# 同步前端产物到 Cordova 并构建 / 安装安卓真机
+npm run cordova:prepare
+npm run android:run
+npm run android:install
 ```
 
 ---
 
 ## 3. 构建完整 Universal APK（避免 Split APK）
 
-本项目的 Cordova 工程配置（[config.xml](config.xml) 与 `cordova-android@15.1.0`）默认生成单一完整的 **Universal APK**（不开启 ABI split 或 AAB 拆分），确保房主设备可以通过 `native/cordova-plugin-suiju-native` 的 `ApkDownloadServer` 将完整安装包离线分发给任意架构的安卓设备。
+本项目的 Cordova 工程配置（[config.xml](../config.xml) 与 `cordova-android@15.1.0`）默认生成单一完整的 **Universal APK**（不开启 ABI split 或 AAB 拆分），确保房主设备可以通过 `native/cordova-plugin-suiju-native` 的 `ApkDownloadServer` 将完整安装包离线分发给任意架构的安卓设备。
 
 ### 3.1 构建 Debug Universal APK
 
@@ -70,10 +81,11 @@ npx cordova build android --release -- `
 ## 4. 插件同步说明
 
 - 本地自研原生插件源码位于 `native/cordova-plugin-suiju-native/`。
-- 修改该目录中的 Java 或 JS 桥接代码后，执行以下指令使其同步到 `platforms/android`：
+- 通过 `config.xml` 中配置的 `after_prepare` 钩子 [scripts/hooks/android-lan.js](../scripts/hooks/android-lan.js)，每次执行 `npm run cordova:prepare` 或 `npm run cordova:build` 时会自动将 `native/cordova-plugin-suiju-native` 中的 Java 源码与 `suijuNative.js` 同步到 `platforms/android` 并注入局域网 `LanServerSocket` 工厂。
+- 若修改了 `plugin.xml` 的权限或插件元数据声明，需执行以下指令重新安装本地插件后再构建：
 
 ```powershell
 npx cordova plugin rm cordova-plugin-suiju-native --no-telemetry
 npx cordova plugin add ./native/cordova-plugin-suiju-native --no-telemetry
-npx cordova build android --no-telemetry
+npm run cordova:build
 ```

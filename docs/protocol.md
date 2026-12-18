@@ -65,16 +65,17 @@
 ### 3.3 游戏状态与操作
 
 - `GAME_ACTION` (C -> S)：提交具体游戏模块的动作（如出牌、不出、进贡、还贡、托管切换）。
-- `STATE_SNAPSHOT` (S -> C)：包含房间公开信息（玩家列表、座位、在线状态、规则配置）及**仅针对该接收者生成的 `gameView`（由 `GameModule.getPlayerView(state, seat)` 生成，不含他人手牌）**。
-- `GAME_EVENT` (S -> C)：轻量动画/提示事件（如炸弹特效通知、接风提示、玩家上线/离线通知）。
-- `ERROR` (S -> C)：针对特定 `requestId` 的失败反馈（如 `INVALID_PLAY`, `NOT_YOUR_TURN`, `UNAUTHORIZED`, `RATE_LIMITED`, `DUPLICATE_REQUEST`）。
+- `STATE_SNAPSHOT` (S -> C)：包含房间公开信息（玩家列表、座位、在线状态、规则配置）及**仅针对该接收者生成的 `gameView`（由 `GameModule.getPlayerView(state, seat)` 生成，不含他人手牌与他家暗杠牌型）**。客户端若收到 `stateVersion < 本地版本` 的乱序旧快照会自动丢弃。
+- `GAME_EVENT` (S -> C)：轻量动画/提示事件（如炸弹特效通知、接风提示、杠牌提示等）。**隐私约定**：广播给全体的事件严禁携带秘密牌面（例如麻将暗杠 `an_gang` 的 `GANG_PERFORMED` 事件省略 `tileCode`）。
+- `ERROR` (S -> C)：针对特定 `requestId` 的失败反馈（如 `INVALID_PLAY`, `NOT_YOUR_TURN`, `UNAUTHORIZED`, `RATE_LIMITED`, `DUPLICATE_REQUEST`, `CANNOT_KICK_HOST`, `INVALID_PHASE`, `NOT_AI_SEAT`, `GAME_ALREADY_STARTED`）。对于 `RECONNECT_DENIED` / `KICKED` / `REJECTED` / `ROOM_CLOSED` 等终端错误码，客户端会立即停止自动重连并退出房间状态。
 
 ---
 
 ## 4. 服务端安全与可靠性校验清单
 
-1. **防越权与防伪造**：所有非 `HELLO/JOIN_ROOM/RECONNECT/PING` 请求必须核验 `playerId` 与 `sessionToken` 一致且属于当前房间。
-2. **房主权限校验**：`APPROVE_PLAYER`, `REJECT_PLAYER`, `KICK_PLAYER`, `ADD_AI`, `REMOVE_AI`, `UPDATE_RULES`, `START_GAME` 仅允许 `playerId === hostPlayerId` 执行。
-3. **幂等去重**：服务端缓存最近 200 条 `(playerId, requestId)`，重复请求返回相同结果而不重复推进状态。
-4. **限流保护**：单连接高频刷包超过阈值（如 25 req/s）触发 `RATE_LIMITED`。
-5. **严格手牌隔离**：任何服务端广播函数均按连接遍历，禁止将 `GameState` 原对象序列化发送。
+1. **串行化调度与防越权**：`HostServer` 通过串行操作队列 `opQueue` 顺序处理消息、断线与 AI 行动，消除并发广播交错；所有非 `HELLO/JOIN_ROOM/RECONNECT/PING` 请求必须核验 `playerId` 与 `sessionToken` 一致且属于当前房间。
+2. **房主权限与状态校验**：`APPROVE_PLAYER`, `REJECT_PLAYER`, `KICK_PLAYER`, `ADD_AI`, `REMOVE_AI`, `UPDATE_RULES`, `START_GAME` 仅允许 `playerId === hostPlayerId` 执行；非法操作（如开局后加减 AI、踢出房主、重复开局）均明确返回 `ERROR` 而不静默挂起；重开对局时自动清空上一局遗留的 `isTrustee` 托管标记。
+3. **幂等去重**：服务端缓存最近 **250** 条 `(playerId, requestId)`，重复请求返回 `DUPLICATE_REQUEST` 而不重复推进状态。
+4. **限流保护与清理**：单连接高频刷包超过阈值（**30 req/s**）触发 `RATE_LIMITED`，连接关闭时自动清理对应计数与连接映射。
+5. **重连与恢复边界**：客户端重连次数受限于 `MAX_RECONNECT_ATTEMPTS = 8`（仅在 `JOIN_ROOM` / `RECONNECT` 握手真正成功后才重置计数）；房主本机始终使用内存桥接（`in-process`），不向本地会话记录写入 `ws://` 地址，确保退出房间或重启 APP 后不会触发无休止的后台 WebSocket 探测报错。
+6. **严格手牌隔离**：任何服务端广播函数均按连接遍历，禁止将 `GameState` 原对象序列化发送。

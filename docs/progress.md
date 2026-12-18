@@ -9,3 +9,6 @@
 | 阶段五 | 房主权威服务端与多人联机 | 已完成 | Protocol v1、`HostServer`、`GameClient`、手牌隔离、防作弊、审批与重连，3项集成测试全通过 |
 | 阶段六 | 本地规则 AI、离线 APK 分发与扩展性验证 | 已完成 | 公平规则型 AI、单路由安全 `ApkDownloadServer`、Split APK 检测与 `HighCardDuelModule` 扩展测试通过 |
 | 阶段七 | 自动化测试、交付文档与最终 Universal APK | 已完成（真机待测） | Vitest 14/14、Playwright E2E 2/2、最终 Universal APK `3,710,369` 字节已输出；真机联机项标注待真机验证 |
+| 阶段八 | 扩充 5 款内置聚会棋牌与益智游戏 | 已完成 | 新增红中麻将、UNO、飞行棋、五子棋、跳棋及各自规则配置、AI 与牌桌界面，总计 6 款完整模块 |
+| 阶段九 | 真机局域网入房与保活联调 | 已完成 | 5 GHz 热点优先、画中画（PiP）保活、`LanServerSocket` 防反向 DNS 阻塞、房主 IP 切换与自检面板实测通过 |
+| 阶段十 | 底层引擎全量审查、返回键栈与回归测试 | 已完成 | 修复 `HostServer`/`GameClient` 并发重连与错误提示风暴、6 款游戏引擎边界缺陷、原生 Wi-Fi/NSD/热点/WakeLock 问题及安卓原生返回拦截栈；`npm run typecheck`、`npm test`（86/86）与 `npm run build` 全通过 |

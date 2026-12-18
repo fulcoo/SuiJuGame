@@ -45,12 +45,16 @@ export const myNewGameModule: GameModule<MyState, MyConfig, MyAction, MyPlayerVi
 
   initState(config, seed) { /* 初始化发牌与初始状态 */ },
   validateAction(state, seatIndex, action, config) { /* 权威校验动作是否合法 */ },
-  applyAction(state, seatIndex, action, config) { /* 状态转移并返回轻量事件 */ },
+  applyAction(state, seatIndex, action, config) {
+    /* 状态转移并返回轻量事件 */
+    /* 重要：返回的 events 会通过 GAME_EVENT 广播给所有客户端，严禁携带暗牌/暗杠等秘密信息！ */
+  },
   getPlayerView(state, seatIndex, config) {
     // 重要：此处只能返回 seatIndex 有权看到的数据，严禁包含其他玩家的隐藏手牌！
   },
   isGameOver(state) { /* 判断整场游戏是否结束 */ },
   getSettlement(state, config) { /* 生成排名与结算信息 */ },
+  aiDelayMs(state) { /* 可选：为播报/摸牌动画预留的 AI 出手延迟（毫秒） */ },
   computeAiAction(playerView, seatIndex, config) {
     // 重要：AI 只接收 playerView，天然杜绝作弊读取他人手牌
   },
@@ -73,4 +77,4 @@ gameRegistry.register(myNewGameModule);
 注册完成后：
 1. 游戏大厅首页自动出现该游戏的卡片、创建房间与单人练习入口。
 2. `HostServer` 与 `GameClient` 自动支持该游戏的联机房间、审批、AI 补位、断线重连和手牌隔离下发。
-3. 可参考集成测试 [tests/integration/game-extensibility.test.ts](../tests/integration/game-extensibility.test.ts) 编写端到端联机测试。
+3. 可直接参考内置 6 款游戏模块（`guandan`、`mahjong`、`uno`、`flight`、`gomoku`、`checkers`）及集成测试 [tests/integration/game-extensibility.test.ts](../tests/integration/game-extensibility.test.ts) 编写端到端联机测试。
