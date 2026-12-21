@@ -64,6 +64,7 @@ export interface MahjongConfig extends Record<string, unknown> {
   enableGoldenBird: boolean;
   keepGangScoreOnDraw: boolean;
   enablePassPengLimit: boolean;
+  enableDealerDouble: boolean;
 }
 
 export type BasePatternId =
@@ -161,6 +162,7 @@ export interface RoundHistoryEntry {
   cumulativeAfter: [number, number, number, number];
   gangRecords: GangScoreRecord[];
   durationMs: number;
+  dealerDoubleApplied?: boolean;
 }
 
 export interface MahjongSettlement extends GameSettlement {
@@ -188,6 +190,7 @@ export interface MahjongSettlement extends GameSettlement {
   matchStats: PlayerMatchStats[];
   roundHistory: RoundHistoryEntry[];
   durationMs: number;
+  dealerDoubleApplied?: boolean;
 }
 
 export type MahjongAction =

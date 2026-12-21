@@ -16,6 +16,7 @@
         </button>
 
         <div class="flex items-center gap-2 shrink-0">
+          <BgmControl variant="lobby" />
           <button
             type="button"
             class="p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm text-slate-600 dark:text-slate-300"
@@ -201,6 +202,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Moon, PlusCircle, QrCode, Settings, Sun } from 'lucide-vue-next';
 import AvatarBadge from '@/components/AvatarBadge.vue';
+import BgmControl from '@/components/BgmControl.vue';
 import GameCardArtwork from '@/components/GameCardArtwork.vue';
 import ProfileModal from '@/components/ProfileModal.vue';
 import { gameRegistry } from '@/games/registry';

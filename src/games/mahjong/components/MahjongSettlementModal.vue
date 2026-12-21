@@ -4,7 +4,7 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="mahjong-settlement-title"
-      class="w-full max-w-3xl max-h-[94vh] flex flex-col rounded-2xl sm:rounded-3xl border border-amber-400/35 bg-gradient-to-b from-slate-900 via-emerald-950/95 to-slate-950 text-white shadow-2xl overflow-hidden animate-pop-in"
+      class="w-full max-w-3xl max-h-[94%] flex flex-col rounded-2xl sm:rounded-3xl border border-amber-400/35 bg-gradient-to-b from-slate-900 via-emerald-950/95 to-slate-950 text-white shadow-2xl overflow-hidden animate-pop-in"
     >
       <!-- Header -->
       <header class="px-3.5 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 bg-black/25">
@@ -169,7 +169,14 @@
                 <div class="min-w-0">
                   <div class="font-semibold truncate flex items-center gap-1">
                     <span class="truncate">{{ seatName(seatIdx) }}</span>
-                    <span v-if="seatIdx === settlement.dealer" class="text-[9px] px-1 rounded bg-amber-400/25 text-amber-200">庄</span>
+                    <span v-if="seatIdx === settlement.dealer" class="text-[9px] px-1 rounded bg-amber-400/25 text-amber-200 shrink-0">庄</span>
+                    <span
+                      v-if="seatIdx === settlement.dealer && settlement.dealerDoubleApplied && !settlement.isDraw"
+                      class="text-[9px] px-1 rounded font-bold shrink-0"
+                      :class="settlement.winners.includes(seatIdx) ? 'bg-amber-400 text-slate-950' : 'bg-rose-500/80 text-white'"
+                    >
+                      {{ settlement.winners.includes(seatIdx) ? '庄赢×2' : '庄付×2' }}
+                    </span>
                   </div>
                 </div>
               </div>

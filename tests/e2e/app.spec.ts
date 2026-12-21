@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { startE2EServer } from './e2e-server';
+
+async function dismissRoomRename(page: Page) {
+  const modal = page.locator('[data-room-rename-modal]');
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button', { name: '暂不修改' }).click();
+  await expect(modal).toHaveCount(0);
+}
 
 let server: Awaited<ReturnType<typeof startE2EServer>>;
 
@@ -63,6 +70,7 @@ test('defaults to custom Guandan rules and restores edits when opening another r
 
   await page.getByRole('button', { name: '立即开始单人练习' }).click();
   await expect(page.getByText(/掼蛋 · 房号/)).toBeVisible();
+  await dismissRoomRename(page);
   await expect(page.getByText('游戏规则')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /自定义/ })).toHaveCount(0);
   await expect(page.getByRole('combobox')).toHaveCount(0);
@@ -87,6 +95,7 @@ test('centers card count announcements and fits the round settlement in a short 
   await page.getByRole('button', { name: /自定义/ }).click();
   await page.getByRole('combobox').first().selectOption('13');
   await page.getByRole('button', { name: '立即开始单人练习' }).click();
+  await dismissRoomRename(page);
   await page.getByRole('button', { name: '开始对局' }).click();
   await page.getByRole('button', { name: '托管', exact: true }).click();
   await page.evaluate(() => {
@@ -174,6 +183,7 @@ test('loads zero external network requests, distinguishes Android vs iOS APK vis
 
   // Room View -> Start Game
   await expect(androidPage.getByText(/掼蛋 · 房号/)).toBeVisible();
+  await dismissRoomRename(androidPage);
   await androidPage.getByRole('button', { name: '开始对局' }).click();
 
   // Table View -> 27 cards visible, can Hint and Play
@@ -228,6 +238,7 @@ test('supports multi-client WebSocket Guandan play and seat restoration after br
     await p.goto(joinUrl);
     await p.getByRole('button', { name: '立即加入房间' }).click();
     await expect(p.getByText('掼蛋 · 房号 6688')).toBeVisible();
+    await dismissRoomRename(p);
     await p.getByRole('button', { name: '准备就绪' }).click();
   }
 
@@ -308,6 +319,7 @@ test('verifies Cordova multiplayer UI, full-width rules, portrait 27-card visibi
   // Switch to solo mode and start game in portrait viewport (390x844)
   await page.getByRole('button', { name: /单人练习（1 真人/ }).click();
   await page.getByRole('button', { name: '立即开始单人练习' }).click();
+  await dismissRoomRename(page);
   await page.getByRole('button', { name: '开始对局' }).click();
 
   // Assert all 27 cards are fully inside [0, 390] in column mode
@@ -410,6 +422,7 @@ test('opens copied LAN room URL directly in mobile browser, joins via nearby dis
     await expect(page.getByText('加入游戏房间')).toBeVisible();
     await page.getByRole('button', { name: '立即加入房间' }).click();
     await expect(page.getByText('掼蛋 · 房号 6688')).toBeVisible();
+    await dismissRoomRename(page);
 
     // 2. Leave room and verify "附近房间" discovery finds the room & joins without token error
     await page.getByRole('button', { name: '退出房间' }).click();
@@ -419,6 +432,7 @@ test('opens copied LAN room URL directly in mobile browser, joins via nearby dis
     await joinBtn.click();
     await expect(page.getByRole('button', { name: '退出房间' })).toBeVisible();
     await expect(page.getByText('掼蛋 · 房号 6688')).toBeVisible();
+    await dismissRoomRename(page);
     await page.getByRole('button', { name: '退出房间' }).click();
 
     // 3. Verify execCommand copy fallback works when navigator.clipboard is undefined (plain HTTP LAN page)
@@ -462,6 +476,7 @@ test('opens copied LAN room URL directly in mobile browser, joins via nearby dis
     await page.getByText('创建多人房间 · 同 Wi-Fi 局域网').click();
     await page.locator('button', { hasText: /^创建多人房间$/ }).click();
     await expect(page.getByText('局域网房主运行中')).toBeVisible();
+    await dismissRoomRename(page);
     await page.getByRole('button', { name: '邀请' }).click();
     await expect(page.getByText(/http:\/\/192\.168\.1\.88:8080\/#\/join/)).toBeVisible();
     await page.getByRole('button', { name: '复制房间链接' }).click();
@@ -507,6 +522,7 @@ test('flies a plane from the hangar in solo mode', async ({ page }) => {
   await page.locator('[data-game=flight]').click();
   await page.getByRole('combobox').selectOption('1');
   await page.getByText('立即开始单人练习').click();
+  await dismissRoomRename(page);
   await page.getByText('开始对局').click();
   const roll = page.getByRole('button', { name: '掷骰子' });
   await page.evaluate(() => { Math.random = () => 0.95; });
@@ -536,6 +552,7 @@ test('shows the host dice result to a remote flight player', async ({ page }) =>
   try {
     await page.goto(flight.httpUrl + '/#/join?room=6688&token=e2etoken&host=127.0.0.1&wsPort=' + flight.wsPort);
     await page.getByRole('button', { name: '立即加入房间' }).click();
+    await dismissRoomRename(page);
     await page.getByRole('button', { name: '准备就绪' }).click();
     await flight.hostClient.sendRequest('START_GAME', { autoFillAi: true });
     await expect(page.getByLabel('飞行棋棋盘')).toBeVisible();
@@ -579,6 +596,7 @@ test('plays solo Gomoku with wooden board, move numbers, theme switch, undo, and
     await page.getByRole('button', { name: '立即开始单人练习' }).click();
 
     await expect(page.getByText(/五子棋 · 房号/)).toBeVisible();
+    await dismissRoomRename(page);
     await expect(page.getByText('座位 1 · 黑方 · 先手')).toBeVisible();
     await expect(page.getByText('座位 2 · 白方 · 后手')).toBeVisible();
 
@@ -665,6 +683,7 @@ test('renders 2-column half-width game cards with artwork and plays solo Checker
     await page.getByRole('button', { name: '立即开始单人练习' }).click();
 
     await expect(page.getByText(/跳棋 · 房号/)).toBeVisible();
+    await dismissRoomRename(page);
     await expect(page.getByText('座位 1 · 红方 · 南角')).toBeVisible();
     await expect(page.getByText('座位 2 · 绿方 · 北角')).toBeVisible();
     await page.getByRole('button', { name: '开始对局' }).click();
@@ -735,6 +754,7 @@ test('renders UNO lobby artwork, configures rules, and plays solo UNO table clea
     await page.getByRole('button', { name: '立即开始单人练习' }).click();
 
     await expect(page.getByText(/UNO · 房号/)).toBeVisible();
+    await dismissRoomRename(page);
     await expect(page.getByText('座位 1 · 1 号位')).toBeVisible();
     await expect(page.getByText('座位 2 · 2 号位')).toBeVisible();
     await page.getByRole('button', { name: '开始对局' }).click();
@@ -816,6 +836,7 @@ test('renders Hongzhong Mahjong lobby artwork, configures rules, and runs solo t
 
     await page.getByRole('button', { name: '立即开始单人练习' }).click();
     await expect(page.getByText(/红中麻将 · 房号/)).toBeVisible();
+    await dismissRoomRename(page);
     await expect(page.getByText('座位 1 · 东家')).toBeVisible();
     await expect(page.getByText('座位 4 · 北家')).toBeVisible();
 
@@ -824,7 +845,7 @@ test('renders Hongzhong Mahjong lobby artwork, configures rules, and runs solo t
     // Portrait orientation must be blocked with the landscape guard overlay
     const portraitGuard = page.locator('[data-mahjong-portrait-guard]');
     await expect(portraitGuard).toBeVisible();
-    await expect(portraitGuard.getByText('红中麻将仅支持横屏游玩')).toBeVisible();
+    await expect(portraitGuard.getByText('请横屏游玩红中麻将')).toBeVisible();
     await expect(portraitGuard.getByRole('button', { name: '退出并返回大厅' })).toBeVisible();
     await expect(page.locator('[data-mahjong-table]')).toHaveCount(0);
 
@@ -863,5 +884,232 @@ test('renders Hongzhong Mahjong lobby artwork, configures rules, and runs solo t
     expect(externalRequests).toEqual([]);
   } finally {
     await ctx.close();
+  }
+});
+
+test('supports BGM switching, turn alerts, and iOS Safari forced-landscape button in Mahjong', async ({ browser }) => {
+  const externalRequests: string[] = [];
+  const pageErrors: string[] = [];
+  const iosCtx = await browser.newContext({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    viewport: { width: 390, height: 844 }
+  });
+  const page = await iosCtx.newPage();
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('request', (req) => {
+    const url = req.url();
+    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('data:') && !url.startsWith('blob:')) {
+      externalRequests.push(url);
+    }
+  });
+
+  try {
+    await page.goto(server.httpUrl);
+    await page.getByRole('button', { name: '直接使用默认' }).click();
+
+    // 1. BGM Control in Lobby: open panel, switch track, toggle off & back on
+    await page.locator('[data-bgm-trigger]').click();
+    const bgmPanel = page.locator('[data-bgm-panel]');
+    await expect(bgmPanel).toBeVisible();
+    await bgmPanel.locator('[data-bgm-track="lounge-jazz"]').click();
+    await expect(bgmPanel.getByText('当前：微醺牌桌')).toBeVisible();
+    await bgmPanel.getByRole('button', { name: '切换下一首' }).click();
+    await expect(bgmPanel.getByText('当前：星夜八音盒')).toBeVisible();
+    await bgmPanel.getByRole('button', { name: '关闭音乐面板' }).click();
+    await expect(bgmPanel).toHaveCount(0);
+
+    // Also verify track selector in Settings
+    await page.getByTitle('设置与战绩').click();
+    await page.locator('[data-settings-bgm-track="rainy-zen"]').click();
+    await expect(page.getByText('当前：雨夜禅思')).toBeVisible();
+    await page.getByRole('button', { name: '返回大厅' }).click();
+
+    // 2. Turn alert in Gomoku (seat 0 starts first -> active immediately)
+    await page.locator('[data-game="gomoku"]').click();
+    await page.getByRole('button', { name: '立即开始单人练习' }).click();
+    await dismissRoomRename(page);
+    await page.getByRole('button', { name: '开始对局' }).click();
+    await expect(page.locator('[data-turn-alert]')).toHaveAttribute('data-turn-active', 'true');
+    await page.getByRole('button', { name: '退出对局' }).click();
+    await page.getByRole('button', { name: '确认退出' }).click();
+
+    // 3. iOS Safari portrait opening Mahjong: button enters CSS virtual landscape immediately
+    await page.locator('[data-game="mahjong"]').click();
+    await expect(page.getByText(/庄家×2/)).toBeVisible();
+    await page.getByRole('button', { name: '立即开始单人练习' }).click();
+    await dismissRoomRename(page);
+    await page.getByRole('button', { name: '开始对局' }).click();
+
+    const portraitGuard = page.locator('[data-mahjong-portrait-guard]');
+    await expect(portraitGuard).toBeVisible();
+    await portraitGuard.getByRole('button', { name: '横屏进入' }).click();
+    await expect(portraitGuard).toHaveCount(0);
+    await expect(page.locator('[data-css-landscape="true"]')).toBeVisible();
+    await expect(page.locator('[data-mahjong-table]')).toBeVisible();
+    await expect(page.locator('[data-mahjong-hand]')).toBeVisible();
+    await expect(page.getByTitle('翻转横屏方向')).toBeVisible();
+
+    // Physically rotate to landscape -> exits CSS virtual landscape cleanly
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator('[data-css-landscape="true"]')).toHaveCount(0);
+    await expect(page.locator('[data-mahjong-table]')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+    expect(externalRequests).toEqual([]);
+  } finally {
+    await iosCtx.close();
+  }
+});
+
+test('auto-prompts rename modal on random nickname room entry, supports avatar crop upload, and syncs live game chat', async ({
+  browser
+}) => {
+  const externalRequests: string[] = [];
+  const pageErrors: string[] = [];
+
+  const chatServer = await startE2EServer('guandan');
+  const ctxA = await browser.newContext({ viewport: { width: 412, height: 915 } });
+  const ctxB = await browser.newContext({ viewport: { width: 412, height: 915 } });
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+
+  for (const p of [pageA, pageB]) {
+    p.on('pageerror', (err) => pageErrors.push(err.message));
+    p.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith('http://127.0.0.1') && !url.startsWith('data:') && !url.startsWith('blob:')) {
+        externalRequests.push(url);
+      }
+    });
+  }
+
+  try {
+    // 1. Page A joins via invite link with default random nickname -> RoomRenameModal auto-appears
+    const joinUrl = `${chatServer.httpUrl}/#/join?room=6688&token=e2etoken&host=127.0.0.1&wsPort=${chatServer.wsPort}`;
+    await pageA.goto(joinUrl);
+    await pageA.getByRole('button', { name: '立即加入房间' }).click();
+    const renameModal = pageA.locator('[data-room-rename-modal]');
+    await expect(renameModal).toBeVisible();
+    await renameModal.locator('[data-room-rename-input]').fill('星河旅人');
+    await renameModal.getByRole('button', { name: '确认使用' }).click();
+    await expect(renameModal).toHaveCount(0);
+    await expect(pageA.getByText('星河旅人')).toBeVisible();
+
+    // Leave & re-enter -> custom nickname no longer triggers RoomRenameModal
+    await pageA.getByRole('button', { name: '退出房间' }).click();
+    await pageA.getByRole('button', { name: '加入房间' }).click();
+    await pageA.getByRole('button', { name: '加入', exact: true }).click();
+    await expect(pageA.getByRole('button', { name: '退出房间' })).toBeVisible();
+    await expect(pageA.getByText('掼蛋 · 房号 6688')).toBeVisible();
+    await expect(pageA.locator('[data-room-rename-modal]')).toHaveCount(0);
+
+    // 2. Upload & crop a custom avatar in RoomView via 改名片
+    const testPngBase64 = await pageA.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 240;
+      c.height = 160;
+      const ctx = c.getContext('2d')!;
+      const g = ctx.createLinearGradient(0, 0, 240, 160);
+      g.addColorStop(0, '#10b981');
+      g.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 240, 160);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(120, 80, 48, 0, Math.PI * 2);
+      ctx.fill();
+      return c.toDataURL('image/png').split(',')[1];
+    });
+
+    await pageA.getByRole('button', { name: '改名片' }).click();
+    const profileDialog = pageA.getByRole('dialog', { name: '编辑玩家名片' });
+    await expect(profileDialog).toBeVisible();
+    await profileDialog.locator('[data-avatar-file-input]').setInputFiles({
+      name: 'avatar.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(testPngBase64, 'base64')
+    });
+
+    const cropper = pageA.locator('[data-avatar-cropper]');
+    await expect(cropper).toBeVisible();
+    await cropper.locator('[data-avatar-zoom-slider]').fill('1.5');
+    await cropper.locator('[data-avatar-rotate]').click();
+    await cropper.locator('[data-avatar-crop-confirm]').click();
+    await expect(cropper).toHaveCount(0);
+
+    await profileDialog.getByRole('button', { name: '保存名片' }).click();
+    await expect(profileDialog).toHaveCount(0);
+    await expect(pageA.locator('img[alt="玩家头像"]').first()).toBeVisible();
+
+    // 3. Page B joins, skips rename, and sees Page A's custom nickname & custom avatar image
+    await pageB.goto(joinUrl);
+    await pageB.getByRole('button', { name: '立即加入房间' }).click();
+    await dismissRoomRename(pageB);
+    await expect(pageB.getByText('星河旅人')).toBeVisible();
+    await expect(pageB.locator('img[alt="玩家头像"]').first()).toBeVisible();
+
+    await pageA.getByRole('button', { name: '准备就绪' }).click();
+    await pageB.getByRole('button', { name: '准备就绪' }).click();
+    await chatServer.hostClient.sendRequest('START_GAME', { autoFillAi: true });
+    await expect(pageA.locator('[data-card-id]')).toHaveCount(27);
+    await expect(pageB.locator('[data-card-id]')).toHaveCount(27);
+
+    // 4. Send emoji, quick phrase, and custom text message from Page A and verify seat-anchored bubbles on both pages
+    await pageA.locator('[data-chat-trigger]').click();
+    const chatPanelA = pageA.locator('[data-chat-panel]');
+    await expect(chatPanelA).toBeVisible();
+    await chatPanelA.locator('[data-chat-emoji="laugh"]').click();
+    await expect(chatPanelA).toHaveCount(0);
+
+    // Page A is seat 1 (or whichever seat Page A occupies); verify bubble anchors to Page A's self seat card
+    const bubbleA = pageA.locator('[data-chat-bubble][data-chat-bubble-seat]');
+    await expect(bubbleA).toHaveCount(1);
+    await expect(bubbleA).toContainText('😄');
+    const seatKeyA = await bubbleA.getAttribute('data-chat-bubble-seat');
+    const selfBoxA = (await pageA.locator('[data-seat-card="self"]').boundingBox())!;
+    const bubbleBoxA = (await bubbleA.boundingBox())!;
+    expect(bubbleBoxA.y + bubbleBoxA.height).toBeLessThanOrEqual(selfBoxA.y + 4);
+    expect(selfBoxA.y - (bubbleBoxA.y + bubbleBoxA.height)).toBeLessThan(30);
+
+    // Page B sees the exact same seat's bubble anchored next to Page A's opponent seat card
+    const bubbleB = pageB.locator(`[data-chat-bubble][data-chat-bubble-seat="${seatKeyA}"]`);
+    await expect(bubbleB).toHaveCount(1);
+    await expect(bubbleB).toContainText('😄');
+    await expect(pageB.locator('[data-chat-unread]')).toHaveText('1');
+    const oppBoxB = (await pageB.locator('[data-seat-card="left"]').boundingBox())!;
+    const bubbleBoxB = (await bubbleB.boundingBox())!;
+    expect(bubbleBoxB.x).toBeGreaterThanOrEqual(oppBoxB.x + oppBoxB.width - 4);
+    expect(bubbleBoxB.x - (oppBoxB.x + oppBoxB.width)).toBeLessThan(30);
+
+    // Quick phrase
+    await pageA.locator('[data-chat-trigger]').click();
+    await chatPanelA.getByRole('button', { name: '短语' }).click();
+    await chatPanelA.locator('[data-chat-phrase="gd_1"]').click();
+    await expect(pageB.locator('[data-chat-bubble]').filter({ hasText: '这手炸弹漂亮！' })).toBeVisible();
+    await expect(pageB.locator('[data-chat-unread]')).toHaveText('2');
+
+    // Custom typed text message
+    await pageA.locator('[data-chat-trigger]').click();
+    await chatPanelA.locator('[data-chat-input]').fill('大家打得真不错！');
+    await chatPanelA.locator('[data-chat-send]').click();
+    await expect(chatPanelA).toContainText('大家打得真不错！');
+    await chatPanelA.getByRole('button', { name: '关闭聊天面板' }).click();
+
+    await expect(pageB.locator('[data-chat-unread]')).toHaveText('3');
+    await pageB.locator('[data-chat-trigger]').click();
+    const chatPanelB = pageB.locator('[data-chat-panel]');
+    await expect(chatPanelB).toBeVisible();
+    await expect(chatPanelB).toContainText('😄');
+    await expect(chatPanelB).toContainText('这手炸弹漂亮！');
+    await expect(chatPanelB).toContainText('大家打得真不错！');
+    await expect(pageB.locator('[data-chat-unread]')).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+    expect(externalRequests).toEqual([]);
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+    await chatServer.close();
   }
 });

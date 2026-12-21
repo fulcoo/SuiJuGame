@@ -20,6 +20,8 @@ export type ProtocolMessageType =
   | 'PING'
   | 'PONG'
   | 'RECONNECT'
+  | 'UPDATE_PROFILE'
+  | 'CHAT_MESSAGE'
   | 'ROOM_CLOSED'
   | 'ERROR';
 
@@ -68,4 +70,32 @@ export interface StateSnapshotPayload {
   mySeat: number | null;
   isGameOver: boolean;
   settlement: import('../game/types').GameSettlement | null;
+}
+
+export interface UpdateProfilePayload {
+  nickname?: string;
+  avatar?: string;
+}
+
+export type ChatMessageKind = 'emoji' | 'quick' | 'text';
+
+export interface SendChatPayload {
+  kind: ChatMessageKind;
+  content: string;
+  emojiId?: string;
+  phraseId?: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  roomId: string;
+  playerId: string;
+  seatIndex: number | null;
+  nickname: string;
+  avatar: string;
+  kind: ChatMessageKind;
+  content: string;
+  emojiId?: string;
+  phraseId?: string;
+  timestamp: number;
 }

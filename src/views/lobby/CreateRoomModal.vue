@@ -51,7 +51,7 @@
               <div class="text-sm font-semibold text-slate-900 dark:text-white">
                 单人练习（1 真人 + {{ soloAiCount }} AI）
               </div>
-              <div class="text-xs text-slate-500 dark:text-slate-400">本地智能 AI 陪练</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400">AI 陪练</div>
             </div>
           </button>
         </div>

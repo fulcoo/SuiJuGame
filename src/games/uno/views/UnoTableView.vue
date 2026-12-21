@@ -14,7 +14,7 @@
     />
 
     <!-- Compact Glassmorphic Top HUD -->
-    <header class="uno-hud relative z-20 flex items-center justify-between px-2.5 sm:px-4 py-1.5 bg-black/30 backdrop-blur-md border-b border-white/10 text-xs shrink-0">
+    <header class="uno-hud relative z-40 flex items-center justify-between px-2.5 sm:px-4 py-1.5 bg-black/30 backdrop-blur-md border-b border-white/10 text-xs shrink-0">
       <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
         <button
           type="button"
@@ -49,6 +49,8 @@
         >
           <Palette class="w-3.5 h-3.5" />
         </button>
+        <GameChatControl variant="dark-table" compact />
+        <BgmControl variant="dark-table" compact />
         <button
           type="button"
           class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 transition"
@@ -77,9 +79,10 @@
         :class="view.playerCount === 3 ? 'justify-around sm:justify-center sm:gap-16' : ''"
       >
         <div
-          v-for="seat in topSeats"
+          v-for="(seat, idx) in topSeats"
           :key="seat"
           class="uno-opponent-card flex flex-col items-center gap-1"
+          :class="roomStore.activeSeatBubbles[seat] ? 'relative z-30' : ''"
         >
           <div
             class="relative flex items-center gap-2 px-2.5 py-1.5 rounded-2xl border backdrop-blur-md transition-all duration-300"
@@ -89,6 +92,10 @@
                 : 'bg-black/35 border-white/12'
             "
           >
+            <SeatChatBubble
+              :seat-index="seat"
+              :placement="topSeats.length === 1 ? 'below' : idx === 0 ? 'below-start' : 'below-end'"
+            />
             <AvatarBadge :avatar-id="seatMeta(seat).avatar" :size="26" />
             <div class="min-w-0">
               <div class="flex items-center gap-1">
@@ -136,13 +143,15 @@
         <!-- Left Seat (4P only) -->
         <div v-if="leftSeat !== null" class="uno-side-seat w-[78px] sm:w-[116px] shrink-0 flex flex-col items-center gap-1">
           <div
-            class="w-full flex flex-col items-center p-1.5 sm:p-2 rounded-2xl border backdrop-blur-md transition-all duration-300"
-            :class="
+            class="relative w-full flex flex-col items-center p-1.5 sm:p-2 rounded-2xl border backdrop-blur-md transition-all duration-300"
+            :class="[
               view.currentTurn === leftSeat && view.phase === 'PLAYING'
                 ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
-                : 'bg-black/35 border-white/12'
-            "
+                : 'bg-black/35 border-white/12',
+              roomStore.activeSeatBubbles[leftSeat] ? 'z-30' : ''
+            ]"
           >
+            <SeatChatBubble :seat-index="leftSeat" placement="right" />
             <AvatarBadge :avatar-id="seatMeta(leftSeat).avatar" :size="26" />
             <div class="text-[11px] font-bold truncate max-w-full mt-1">{{ seatMeta(leftSeat).nickname }}</div>
             <div class="flex items-center gap-1 mt-0.5">
@@ -287,13 +296,15 @@
         <!-- Right Seat (4P only) -->
         <div v-if="rightSeat !== null" class="uno-side-seat w-[78px] sm:w-[116px] shrink-0 flex flex-col items-center gap-1">
           <div
-            class="w-full flex flex-col items-center p-1.5 sm:p-2 rounded-2xl border backdrop-blur-md transition-all duration-300"
-            :class="
+            class="relative w-full flex flex-col items-center p-1.5 sm:p-2 rounded-2xl border backdrop-blur-md transition-all duration-300"
+            :class="[
               view.currentTurn === rightSeat && view.phase === 'PLAYING'
                 ? 'bg-amber-500/20 border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.35)]'
-                : 'bg-black/35 border-white/12'
-            "
+                : 'bg-black/35 border-white/12',
+              roomStore.activeSeatBubbles[rightSeat] ? 'z-30' : ''
+            ]"
           >
+            <SeatChatBubble :seat-index="rightSeat" placement="left" />
             <AvatarBadge :avatar-id="seatMeta(rightSeat).avatar" :size="26" />
             <div class="text-[11px] font-bold truncate max-w-full mt-1">{{ seatMeta(rightSeat).nickname }}</div>
             <div class="flex items-center gap-1 mt-0.5">
@@ -332,16 +343,20 @@
       </div>
 
       <!-- Bottom Player Console + Fanned Hand -->
-      <section class="uno-bottom-dock shrink-0 space-y-1.5 pt-1">
+      <section
+        class="uno-bottom-dock relative shrink-0 space-y-1.5 pt-1"
+        :class="roomStore.activeSeatBubbles[mySeat] ? 'z-30' : ''"
+      >
+        <SeatChatBubble :seat-index="mySeat" placement="above" />
         <!-- Context Action Bar -->
         <div class="flex flex-wrap items-center justify-between gap-2 px-1">
           <!-- Left Status Pill -->
           <div class="flex items-center gap-2 min-w-0">
             <div
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md transition"
               :class="
                 isMyTurn
-                  ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg'
+                  ? 'bg-amber-400 text-slate-950 border-amber-200 ring-2 ring-amber-300/75 shadow-lg shadow-amber-500/35'
                   : 'bg-black/40 text-slate-200 border-white/12'
               "
             >
@@ -479,6 +494,14 @@
       </section>
     </main>
 
+    <TurnAlert
+      :active="myActionTurn"
+      title="轮到你了"
+      :subtitle="turnStatusText"
+      :accent="view.pendingDraw > 0 ? 'rose' : 'amber'"
+      :trigger-key="turnAlertKey"
+    />
+
     <!-- Center Floating Effect Banner -->
     <div
       v-if="effectBanner"
@@ -580,6 +603,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, CircleHelp, Palette, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-vue-next';
 import AvatarBadge from '@/components/AvatarBadge.vue';
+import BgmControl from '@/components/BgmControl.vue';
+import GameChatControl from '@/components/GameChatControl.vue';
+import SeatChatBubble from '@/components/SeatChatBubble.vue';
+import TurnAlert from '@/components/TurnAlert.vue';
 import { useAppStore } from '@/stores/app';
 import { useRoomStore } from '@/stores/room';
 import { soundEngine } from '@/utils/sound';
@@ -707,6 +734,12 @@ const drawnCardObj = computed(() => {
 });
 
 const isTrustee = computed(() => Boolean(room.value?.seats[mySeat.value]?.isTrustee));
+const myActionTurn = computed(() => isMyTurn.value && !isTrustee.value);
+const turnAlertKey = computed(() => {
+  const v = view.value;
+  if (!v) return '';
+  return `${v.currentTurn}-${v.canKeepDrawn}-${v.pendingDraw}-${v.discardTop.id}`;
+});
 
 const showUnoButton = computed(() => {
   const v = view.value;

@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { AppSettings, LocalStats, MatchRecord, PlayerProfile } from '@/core/player/types';
 import type { SessionRecord } from '@/core/session/types';
 import { randomId, randomNickname } from '@/utils/id';
+import { DEFAULT_BGM_TRACK, isValidBgmTrack } from '@/utils/sound';
 
 interface HostRoomSnapshotRecord {
   roomId: string;
@@ -94,7 +95,8 @@ export async function kvSet<T>(key: string, value: T): Promise<void> {
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   sfxEnabled: true,
-  bgmEnabled: false,
+  bgmEnabled: true,
+  bgmTrack: DEFAULT_BGM_TRACK,
   vibrateEnabled: true,
   reducedMotion: false,
   preferredNetworkMode: 'hotspot',
@@ -120,6 +122,7 @@ export async function loadOrCreateProfile(): Promise<PlayerProfile> {
       playerId: randomId('p', 12),
       nickname: randomNickname(),
       avatar: 'av1',
+      isRandomNickname: true,
       createdAt: now,
       updatedAt: now
     };
@@ -137,7 +140,9 @@ export async function saveProfile(profile: PlayerProfile): Promise<void> {
 
 export async function loadSettings(): Promise<AppSettings> {
   const saved = await kvGet<Partial<AppSettings>>('settings');
-  return { ...DEFAULT_SETTINGS, ...(saved ?? {}) };
+  const merged = { ...DEFAULT_SETTINGS, ...(saved ?? {}) };
+  merged.bgmTrack = isValidBgmTrack(merged.bgmTrack) ? merged.bgmTrack : DEFAULT_BGM_TRACK;
+  return merged;
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

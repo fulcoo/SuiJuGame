@@ -5,7 +5,7 @@ import { CompositeServerTransport, InProcessBridge } from '@/network/transport/I
 import { HostServer } from '@/network/host/HostServer';
 import { GameClient } from '@/network/client/GameClient';
 import type { GuandanPlayerView } from '@/games/guandan';
-import type { StateSnapshotPayload } from '@/core/protocol/types';
+import type { ChatMessageItem, StateSnapshotPayload } from '@/core/protocol/types';
 
 class NodeWsServerTransport implements ServerTransport {
   private wss: WebSocketServer | null = null;
@@ -404,5 +404,111 @@ describe('HostServer & GameClient Real WebSocket Integration', () => {
 
     cUno.disconnect();
     await unoHost.stop();
+  });
+
+  it('syncs UPDATE_PROFILE (nickname & custom avatar), sanitizes bad avatars, and broadcasts CHAT_MESSAGE with rate limiting', async () => {
+    const inProc = new InProcessBridge();
+    const wsTransport = new NodeWsServerTransport();
+    const composite = new CompositeServerTransport([inProc, wsTransport]);
+
+    const host = new HostServer(composite, {
+      roomId: '6060',
+      gameId: 'guandan',
+      hostPlayerId: 'p_host',
+      hostNickname: '房主',
+      hostAvatar: 'av1',
+      inviteToken: 'inv60',
+      requireApproval: true,
+      aiDelayMs: 10
+    });
+    await host.start();
+
+    const makeClient = (playerId: string, nickname: string, isHost = false) =>
+      new GameClient({
+        playerId,
+        nickname,
+        avatar: 'av1',
+        roomId: '6060',
+        inviteToken: 'inv60',
+        createTransport: () =>
+          isHost
+            ? inProc.createClientTransport()
+            : createNodeWsClientTransport(`ws://127.0.0.1:${wsTransport.port}`)
+      });
+
+    const cHost = makeClient('p_host', '房主', true);
+    const cGuest = makeClient('p_guest', '快乐牌友12');
+    const cPending = makeClient('p_pending', '冷静旅人34');
+
+    let hostSnap: StateSnapshotPayload | null = null;
+    let guestSnap: StateSnapshotPayload | null = null;
+    const hostChats: ChatMessageItem[] = [];
+    const guestChats: ChatMessageItem[] = [];
+
+    cHost.onSnapshot = (s) => (hostSnap = s);
+    cGuest.onSnapshot = (s) => (guestSnap = s);
+    cHost.onChatMessage = (m) => hostChats.push(m);
+    cGuest.onChatMessage = (m) => guestChats.push(m);
+
+    await cHost.connect();
+    await cGuest.connect();
+    await cPending.connect();
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Pending player updates profile before approval -> pendingPlayers reflects new name & avatar
+    const customAvatar = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/';
+    await cPending.sendRequest('UPDATE_PROFILE', { nickname: '阿明', avatar: customAvatar });
+    expect(hostSnap!.room.pendingPlayers.find((p) => p.playerId === 'p_pending')).toMatchObject({
+      nickname: '阿明',
+      avatar: customAvatar
+    });
+
+    // Pending player cannot send chat yet
+    await expect(
+      cPending.sendRequest('CHAT_MESSAGE', { kind: 'text', content: '大家好' })
+    ).rejects.toThrow(/入座后/);
+
+    // Approve guest, then guest updates nickname & custom avatar
+    await cHost.sendRequest('APPROVE_PLAYER', { playerId: 'p_guest' });
+    await cGuest.sendRequest('UPDATE_PROFILE', { nickname: '小红', avatar: customAvatar });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(hostSnap!.room.seats[1]).toMatchObject({ nickname: '小红', avatar: customAvatar });
+    expect(guestSnap!.room.seats[1]).toMatchObject({ nickname: '小红', avatar: customAvatar });
+
+    // Oversized or malicious SVG avatar gets sanitized to 'av1'
+    await cGuest.sendRequest('UPDATE_PROFILE', {
+      avatar: 'data:image/svg+xml;base64,PHN2Zz4='
+    });
+    expect(hostSnap!.room.seats[1].avatar).toBe('av1');
+
+    // Empty chat rejected
+    await expect(
+      cGuest.sendRequest('CHAT_MESSAGE', { kind: 'text', content: '   ' })
+    ).rejects.toThrow(/不能为空/);
+
+    // Send emoji, quick phrase, and text message
+    await cHost.sendRequest('CHAT_MESSAGE', { kind: 'emoji', content: '😄', emojiId: 'laugh' });
+    await cGuest.sendRequest('CHAT_MESSAGE', { kind: 'quick', content: '这手炸弹漂亮！', phraseId: 'gd_1' });
+    await cHost.sendRequest('CHAT_MESSAGE', { kind: 'text', content: '准备开局啦！' });
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(hostChats).toHaveLength(3);
+    expect(guestChats).toHaveLength(3);
+    expect(guestChats[0]).toMatchObject({ kind: 'emoji', content: '😄', emojiId: 'laugh', nickname: '房主' });
+    expect(hostChats[1]).toMatchObject({ kind: 'quick', content: '这手炸弹漂亮！', phraseId: 'gd_1', nickname: '小红' });
+    expect(guestChats[2]).toMatchObject({ kind: 'text', content: '准备开局啦！' });
+
+    // Rate limit: 5 messages per 4s per player (cGuest sent 1 already, so 4 more succeed, 6th fails)
+    for (let i = 0; i < 4; i++) {
+      await cGuest.sendRequest('CHAT_MESSAGE', { kind: 'text', content: `消息 ${i}` });
+    }
+    await expect(
+      cGuest.sendRequest('CHAT_MESSAGE', { kind: 'text', content: '刷屏消息' })
+    ).rejects.toThrow(/发送太快/);
+
+    cPending.disconnect();
+    cGuest.disconnect();
+    cHost.disconnect();
+    await host.stop();
   });
 });

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, toRaw } from 'vue';
 import type { GameSettlement } from '@/core/game/types';
-import type { StateSnapshotPayload } from '@/core/protocol/types';
+import type { ChatMessageItem, SendChatPayload, StateSnapshotPayload } from '@/core/protocol/types';
 import type { RoomSnapshotPublic } from '@/core/room/types';
 import { gameRegistry } from '@/games/registry';
 import { GameClient, type ClientConnectionState } from '@/network/client/GameClient';
@@ -24,6 +24,7 @@ import {
   saveSessionRecord
 } from '@/storage/db';
 import { randomId, randomRoomCode } from '@/utils/id';
+import { soundEngine } from '@/utils/sound';
 import { useAppStore } from './app';
 
 export type HostNetworkMode = 'hotspot' | 'lan' | 'solo';
@@ -57,6 +58,13 @@ export const useRoomStore = defineStore('room', () => {
   const isGameOver = ref(false);
   const settlement = ref<GameSettlement | null>(null);
   const lastEvent = ref<{ type: string; payload?: unknown; ts: number } | null>(null);
+  const chatMessages = ref<ChatMessageItem[]>([]);
+  const activeSeatBubbles = ref<Record<number, ChatMessageItem>>({});
+  const activeFallbackBubbles = ref<ChatMessageItem[]>([]);
+  const unreadChatCount = ref(0);
+  const chatPanelOpen = ref(false);
+  const seatBubbleTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const fallbackBubbleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const errorMessage = ref<string | null>(null);
   const discoveredHosts = ref<DiscoveredHostService[]>([]);
   const isDiscovering = ref(false);
@@ -77,6 +85,54 @@ export const useRoomStore = defineStore('room', () => {
 
   function clearError() {
     errorMessage.value = null;
+  }
+
+  function clearActiveBubbles() {
+    for (const t of seatBubbleTimers.values()) clearTimeout(t);
+    seatBubbleTimers.clear();
+    for (const t of fallbackBubbleTimers.values()) clearTimeout(t);
+    fallbackBubbleTimers.clear();
+    activeSeatBubbles.value = {};
+    activeFallbackBubbles.value = [];
+  }
+
+  function pushActiveBubble(message: ChatMessageItem) {
+    const ttl = message.kind === 'emoji' ? 3400 : 4500;
+    if (typeof message.seatIndex === 'number') {
+      const seatIdx = message.seatIndex;
+      const prevTimer = seatBubbleTimers.get(seatIdx);
+      if (prevTimer) clearTimeout(prevTimer);
+      activeSeatBubbles.value = {
+        ...activeSeatBubbles.value,
+        [seatIdx]: message
+      };
+      const timer = setTimeout(() => {
+        seatBubbleTimers.delete(seatIdx);
+        if (activeSeatBubbles.value[seatIdx]?.id === message.id) {
+          const next = { ...activeSeatBubbles.value };
+          delete next[seatIdx];
+          activeSeatBubbles.value = next;
+        }
+      }, ttl);
+      seatBubbleTimers.set(seatIdx, timer);
+      return;
+    }
+
+    activeFallbackBubbles.value = [...activeFallbackBubbles.value, message];
+    while (activeFallbackBubbles.value.length > 3) {
+      const removed = activeFallbackBubbles.value[0];
+      activeFallbackBubbles.value = activeFallbackBubbles.value.slice(1);
+      if (removed) {
+        const t = fallbackBubbleTimers.get(removed.id);
+        if (t) clearTimeout(t);
+        fallbackBubbleTimers.delete(removed.id);
+      }
+    }
+    const timer = setTimeout(() => {
+      fallbackBubbleTimers.delete(message.id);
+      activeFallbackBubbles.value = activeFallbackBubbles.value.filter((b) => b.id !== message.id);
+    }, ttl);
+    fallbackBubbleTimers.set(message.id, timer);
   }
 
   function bindClientCallbacks(
@@ -115,6 +171,20 @@ export const useRoomStore = defineStore('room', () => {
     c.onGameEvent = (ev) => {
       if (toRaw(client.value) !== c) return;
       lastEvent.value = { ...ev, ts: Date.now() };
+    };
+    c.onChatMessage = (message) => {
+      if (toRaw(client.value) !== c) return;
+      chatMessages.value.push(message);
+      if (chatMessages.value.length > 80) {
+        chatMessages.value = chatMessages.value.slice(-80);
+      }
+      pushActiveBubble(message);
+      if (message.playerId !== appStore.profile.playerId) {
+        soundEngine.playChatPop();
+        if (!chatPanelOpen.value) {
+          unreadChatCount.value++;
+        }
+      }
     };
     c.onError = (err) => {
       if (toRaw(client.value) !== c) return;
@@ -226,6 +296,10 @@ export const useRoomStore = defineStore('room', () => {
   }) {
     await appStore.init();
     clearError();
+    chatMessages.value = [];
+    clearActiveBubbles();
+    unreadChatCount.value = 0;
+    chatPanelOpen.value = false;
     sessionGen++;
     await deleteSessionRecord('active_room').catch(() => {});
 
@@ -320,6 +394,10 @@ export const useRoomStore = defineStore('room', () => {
   }) {
     await appStore.init();
     clearError();
+    chatMessages.value = [];
+    clearActiveBubbles();
+    unreadChatCount.value = 0;
+    chatPanelOpen.value = false;
     sessionGen++;
     hostNetworkMode.value = 'lan';
 
@@ -467,7 +545,38 @@ export const useRoomStore = defineStore('room', () => {
     mySeat.value = null;
     isGameOver.value = false;
     settlement.value = null;
+    chatMessages.value = [];
+    clearActiveBubbles();
+    unreadChatCount.value = 0;
+    chatPanelOpen.value = false;
     connectionState.value = 'disconnected';
+  }
+
+  async function syncProfileToRoom(patch: { nickname?: string; avatar?: string }) {
+    const c = client.value;
+    if (!c) return;
+    if (connectionState.value !== 'connected' && connectionState.value !== 'pending_approval') return;
+    c.updateProfile(patch);
+    await c.sendRequest('UPDATE_PROFILE', patch);
+  }
+
+  async function sendChatMessage(payload: SendChatPayload) {
+    const c = client.value;
+    if (!c) {
+      throw new Error('未连接到房间服务器');
+    }
+    await c.sendRequest('CHAT_MESSAGE', payload);
+  }
+
+  function setChatPanelOpen(open: boolean) {
+    chatPanelOpen.value = open;
+    if (open) {
+      unreadChatCount.value = 0;
+    }
+  }
+
+  function markChatRead() {
+    unreadChatCount.value = 0;
   }
 
   async function startDiscovery() {
@@ -516,6 +625,11 @@ export const useRoomStore = defineStore('room', () => {
     isGameOver,
     settlement,
     lastEvent,
+    chatMessages,
+    activeSeatBubbles,
+    activeFallbackBubbles,
+    unreadChatCount,
+    chatPanelOpen,
     errorMessage,
     discoveredHosts,
     isDiscovering,
@@ -527,6 +641,10 @@ export const useRoomStore = defineStore('room', () => {
     joinRemoteRoom,
     tryRestoreSavedSession,
     leaveRoomCleanup,
+    syncProfileToRoom,
+    sendChatMessage,
+    setChatPanelOpen,
+    markChatRead,
     startDiscovery,
     stopDiscovery
   };

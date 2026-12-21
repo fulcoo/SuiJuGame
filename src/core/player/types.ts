@@ -1,7 +1,10 @@
+import type { BgmTrackId } from '@/utils/sound';
+
 export interface PlayerProfile {
   playerId: string;
   nickname: string;
   avatar: string;
+  isRandomNickname?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -10,6 +13,7 @@ export interface AppSettings {
   theme: 'light' | 'dark';
   sfxEnabled: boolean;
   bgmEnabled: boolean;
+  bgmTrack: BgmTrackId;
   vibrateEnabled: boolean;
   reducedMotion: boolean;
   preferredNetworkMode: 'hotspot' | 'lan';

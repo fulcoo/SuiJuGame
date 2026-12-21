@@ -39,7 +39,7 @@
       <!-- Tab 1: Nearby / Discovered -->
       <div v-if="tab === 'nearby'" class="space-y-3">
         <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-          <span>正在探测局域网大厅服务...</span>
+          <span>正在搜索附近房间...</span>
           <button type="button" class="text-emerald-600 font-medium" @click="probeCurrentAndDiscovered">刷新</button>
         </div>
 

@@ -1,6 +1,7 @@
 import {
   PROTOCOL_VERSION,
   type AuthOkPayload,
+  type ChatMessageItem,
   type JoinRoomPayload,
   type ProtocolError,
   type ProtocolMessage,
@@ -52,6 +53,7 @@ export class GameClient {
   onSnapshot?: (snapshot: StateSnapshotPayload, stateVersion: number) => void;
   onAuthOk?: (auth: AuthOkPayload) => void;
   onGameEvent?: (event: { type: string; payload?: unknown }) => void;
+  onChatMessage?: (message: ChatMessageItem) => void;
   onError?: (err: ProtocolError) => void;
   onRoomClosed?: (reason: string) => void;
 
@@ -66,6 +68,15 @@ export class GameClient {
 
   getState(): ClientConnectionState {
     return this.connectionState;
+  }
+
+  updateProfile(patch: { nickname?: string; avatar?: string }): void {
+    if (typeof patch.nickname === 'string' && patch.nickname.trim()) {
+      this.opts.nickname = patch.nickname.trim().slice(0, 16);
+    }
+    if (typeof patch.avatar === 'string' && patch.avatar) {
+      this.opts.avatar = patch.avatar;
+    }
   }
 
   private setState(state: ClientConnectionState): void {
@@ -326,6 +337,11 @@ export class GameClient {
 
     if (msg.type === 'GAME_EVENT') {
       this.onGameEvent?.(msg.payload as { type: string; payload?: unknown });
+      return;
+    }
+
+    if (msg.type === 'CHAT_MESSAGE') {
+      this.onChatMessage?.(msg.payload as ChatMessageItem);
       return;
     }
 

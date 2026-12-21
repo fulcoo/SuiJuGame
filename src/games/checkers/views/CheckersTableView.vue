@@ -15,6 +15,8 @@
         </div>
 
         <div class="header-tools">
+          <GameChatControl variant="light-table" />
+          <BgmControl variant="light-table" />
           <button
             type="button"
             class="icon-btn"
@@ -38,10 +40,12 @@
           class="player-chip"
           :class="{
             active: !isGameOver && state.turn === seatIdx,
-            winner: isGameOver && state.winner === seatIdx
+            winner: isGameOver && state.winner === seatIdx,
+            'z-30': Boolean(store.activeSeatBubbles[seatIdx])
           }"
           :style="{ '--chip-color': CORNER_META[corner].color }"
         >
+          <SeatChatBubble :seat-index="seatIdx" :placement="seatBubblePlacement(seatIdx)" />
           <span
             class="marble-dot"
             :style="{
@@ -69,7 +73,7 @@
       </div>
 
       <!-- Controls Dock -->
-      <footer class="control-dock">
+      <footer class="control-dock" :class="{ 'my-turn': canAct }">
         <div class="status-row">
           <span
             class="status-dot"
@@ -77,7 +81,10 @@
             :style="{ backgroundColor: CORNER_META[state.seatCorners[state.turn]].color }"
           />
           <div class="min-w-0 flex-1">
-            <div class="status-title truncate">{{ statusHeadline }}</div>
+            <div class="status-title truncate flex items-center gap-1.5">
+              <span v-if="canAct" class="my-turn-pill">轮到你</span>
+              <span class="truncate">{{ statusHeadline }}</span>
+            </div>
             <p class="status-msg truncate" aria-live="polite">{{ state.message }}</p>
           </div>
           <span class="move-counter">第 {{ state.moves.length }} 步</span>
@@ -116,6 +123,13 @@
         </div>
       </footer>
     </section>
+
+    <TurnAlert
+      :active="canAct"
+      title="轮到你走棋"
+      :subtitle="`${CORNER_META[state.seatCorners[state.turn]].name}行动`"
+      accent="amber"
+    />
 
     <!-- Dialogs -->
     <div v-if="showModal" class="modal-backdrop" role="dialog" aria-modal="true">
@@ -198,6 +212,10 @@ import { useRouter } from 'vue-router';
 import { ChevronLeft, CircleHelp, Flag, Palette, Trophy, Undo2 } from 'lucide-vue-next';
 import { useAppStore } from '@/stores/app';
 import { useRoomStore } from '@/stores/room';
+import BgmControl from '@/components/BgmControl.vue';
+import GameChatControl from '@/components/GameChatControl.vue';
+import SeatChatBubble from '@/components/SeatChatBubble.vue';
+import TurnAlert from '@/components/TurnAlert.vue';
 import { soundEngine } from '@/utils/sound';
 import CheckersBoard from '../components/CheckersBoard.vue';
 import CheckersRulesForm from '../components/CheckersRulesForm.vue';
@@ -285,6 +303,14 @@ watch(
   },
   { immediate: true }
 );
+
+function seatBubblePlacement(seatIdx: number) {
+  if (state.value.playerCount === 2) return seatIdx === 0 ? 'below-start' : 'below-end';
+  const col = seatIdx % 3;
+  if (col === 0) return 'below-start';
+  if (col === 2) return 'below-end';
+  return 'below';
+}
 
 function goalCount(seat: number, corner: number): number {
   return countInGoal(state.value.board, seat, corner);
@@ -461,6 +487,8 @@ async function recordMatchToLocal(finalState: CheckersState) {
 
 .players-grid {
   grid-area: players;
+  position: relative;
+  z-index: 25;
   display: grid;
   gap: 6px;
 }
@@ -475,6 +503,7 @@ async function recordMatchToLocal(finalState: CheckersState) {
 }
 
 .player-chip {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -529,11 +558,28 @@ async function recordMatchToLocal(finalState: CheckersState) {
   border-radius: 22px;
   padding: 12px 14px;
   background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(100, 60, 30, 0.14);
+  border: 1.5px solid rgba(100, 60, 30, 0.14);
   backdrop-filter: blur(12px);
   box-shadow: 0 10px 26px rgba(25, 15, 10, 0.12);
   display: grid;
   gap: 10px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.control-dock.my-turn {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25), 0 10px 26px rgba(245, 158, 11, 0.18);
+}
+
+.my-turn-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #0f172a;
+  font-size: 10px;
+  font-weight: 900;
+  flex-shrink: 0;
+  animation: pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .star-room[data-room-theme='midnight'] .control-dock {

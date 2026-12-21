@@ -5,11 +5,23 @@
       <header>
         <button aria-label="退出对局" @click="dialog='leave'"><ChevronLeft/></button>
         <h1><PlaneTakeoff/> 飞行棋</h1>
-        <button aria-label="玩法说明" @click="dialog='rules'"><CircleHelp/></button>
+        <div class="header-actions">
+          <GameChatControl variant="flight"/>
+          <BgmControl variant="flight"/>
+          <button aria-label="玩法说明" @click="dialog='rules'"><CircleHelp/></button>
+        </div>
       </header>
       <div class="players">
-        <div v-for="(seat,i) in room.seats" :key="i" :class="{ current: (rolling ? state.roller : state.turn)===i }"
-          :style="{ '--team': teamColors[i] }">
+        <div
+          v-for="(seat,i) in room.seats"
+          :key="i"
+          :class="{
+            current: (rolling ? state.roller : state.turn)===i,
+            bubbling: Boolean(store.activeSeatBubbles[i])
+          }"
+          :style="{ '--team': teamColors[i] }"
+        >
+          <SeatChatBubble :seat-index="i" :placement="(['below-start', 'below-end', 'above-start', 'above-end'] as const)[i] ?? 'below'" />
           <Plane :size="22" fill="currentColor"/>
           <b class="truncate">{{ i===store.mySeat ? '我 · '+colors[i]+'方' : seat.nickname }}</b>
           <component v-if="state.roller===i && !rolling" :is="diceIcons[state.dice-1]" :size="21" :aria-label="'上次掷出 '+state.dice+' 点'"/>
@@ -21,17 +33,30 @@
         <DiceReveal v-if="rolling" :key="state.serial" :value="state.dice" :player="room.seats[state.roller].nickname"
           :side="colors[state.roller]" :color="teamColors[state.roller]"/>
       </div>
-      <footer>
+      <footer :class="{ 'my-turn': canAct }">
         <div class="min-w-0">
-          <strong>{{ hint }}</strong>
+          <strong class="flex items-center gap-1.5">
+            <span v-if="canAct" class="turn-pill">轮到你</span>
+            <span>{{ hint }}</span>
+          </strong>
           <p aria-live="polite">{{ rolling ? '等待骰子落定' : state.message }}</p>
         </div>
-        <button :disabled="!canAct || !!state.choices.length" @click="send({ type:'ROLL' })">
+        <button
+          :class="{ 'roll-pulse': canAct && !state.choices.length }"
+          :disabled="!canAct || !!state.choices.length"
+          @click="send({ type:'ROLL' })"
+        >
           <component :is="diceIcons[rolling ? 4 : (state.dice || 5)-1]" :size="38" stroke-width="2.4"/>
           {{ rolling ? '掷骰中' : state.choices.length ? '选飞机' : '掷骰子' }}
         </button>
       </footer>
     </section>
+    <TurnAlert
+      :active="canAct"
+      title="轮到你了"
+      :subtitle="state.choices.length ? '选择飞机' : '请掷骰子'"
+      accent="sky"
+    />
     <div v-if="dialog || (store.isGameOver && !busy)" class="overlay">
       <section class="panel animate-pop-in">
         <template v-if="dialog==='rules'">
@@ -63,6 +88,10 @@
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ChevronLeft, CircleHelp, PlaneTakeoff, Plane, Trophy, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6 } from 'lucide-vue-next';
+import BgmControl from '@/components/BgmControl.vue';
+import GameChatControl from '@/components/GameChatControl.vue';
+import SeatChatBubble from '@/components/SeatChatBubble.vue';
+import TurnAlert from '@/components/TurnAlert.vue';
 import { useRoomStore } from '@/stores/room';
 import DiceReveal from './DiceReveal.vue';
 import FlightBoard from './FlightBoard.vue';
@@ -152,12 +181,19 @@ header,footer { justify-content:space-between; }
 header { grid-area:header; color:white; }
 h1 { font-size:23px; font-weight:900; letter-spacing:3px; text-shadow:0 2px 4px #1762a777; }
 header button { padding:8px; background:#ffffffaa; color:#226493; border-radius:50%; }
+.header-actions { display:flex; align-items:center; gap:6px; }
+footer.my-turn { border:2px solid #0ea5e9; box-shadow:0 0 0 3px #38bdf833, 0 8px 24px #18539633; }
+.turn-pill { padding:1px 7px; border-radius:999px; background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#0f172a; font-size:11px; font-weight:900; flex-shrink:0; animation:pulse 1.6s infinite; }
+button.roll-pulse { animation:rollGlow 1.5s ease-in-out infinite; }
+@keyframes rollGlow { 0%,100% { box-shadow:0 4px #1b4cbe, 0 0 0 0 #38bdf866; } 50% { box-shadow:0 4px #1b4cbe, 0 0 0 6px #38bdf800; } }
 .map { grid-area:map; position:relative; }
 .players { display:contents; }
 .players>div {
+  position:relative; z-index:20;
   grid-area:north; width:48%; border-radius:30px; padding:7px 12px;
   background:#ffffffcf; border:2px solid transparent; font-size:13px; min-width:0;
 }
+.players>div.bubbling { z-index:30; }
 .players>div:nth-child(n+3) { grid-area:south; margin-top:5px; }
 .players>div:nth-child(2),.players>div:nth-child(3) { justify-self:end; }
 .players>div.current { background:white; border-color:var(--team); box-shadow:0 4px 12px #19549424; }

@@ -19,16 +19,18 @@
           </div>
         </div>
 
-        <button
-          v-if="roomStore.localServicesStarted"
-          type="button"
-          class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1"
-          @click="showInvite = true"
-        >
-          <QrCode class="w-4 h-4" />
-          邀请
-        </button>
-        <div v-else class="w-16" />
+        <div class="flex items-center gap-1.5 shrink-0">
+          <GameChatControl v-if="roomStore.connectionState === 'connected'" variant="room" />
+          <button
+            v-if="roomStore.localServicesStarted"
+            type="button"
+            class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1"
+            @click="showInvite = true"
+          >
+            <QrCode class="w-4 h-4" />
+            邀请
+          </button>
+        </div>
       </header>
 
       <div v-if="roomStore.localServicesStarted && roomStore.serverEndpoints"
@@ -45,10 +47,18 @@
       <!-- Pending Approval State (Guest waiting) -->
       <div
         v-if="roomStore.connectionState === 'pending_approval'"
-        class="p-6 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-center space-y-2"
+        class="p-6 rounded-3xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-center space-y-2.5"
       >
         <div class="text-base font-bold text-amber-900 dark:text-amber-200">已发送入房申请</div>
         <p class="text-xs text-amber-700 dark:text-amber-300">正在等待房主确认审批，批准后将自动入座...</p>
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-700 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100/70 transition"
+          @click="showProfileModal = true"
+        >
+          <Pencil class="w-3.5 h-3.5" />
+          改名片
+        </button>
       </div>
 
       <!-- Host Pending Approval Queue -->
@@ -92,13 +102,15 @@
         <div
           v-for="seat in room.seats"
           :key="seat.seatIndex"
-          class="p-3.5 rounded-3xl border transition flex flex-col justify-between min-h-[124px]"
-          :class="
+          class="relative p-3.5 rounded-3xl border transition flex flex-col justify-between min-h-[124px]"
+          :class="[
             seat.seatIndex === roomStore.mySeat
               ? 'bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-500'
-              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
-          "
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800',
+            roomStore.activeSeatBubbles[seat.seatIndex] ? 'z-30' : ''
+          ]"
         >
+          <SeatChatBubble :seat-index="seat.seatIndex" :placement="seatBubblePlacement(seat.seatIndex)" />
           <div class="flex items-center justify-between text-[11px]">
             <span class="font-semibold text-slate-500">
               座位 {{ seat.seatIndex + 1 }} · {{ seatRoleLabel(seat.seatIndex) }}
@@ -123,7 +135,7 @@
             <div class="min-w-0">
               <div class="text-sm font-bold truncate">{{ seat.nickname }}</div>
               <div class="text-[11px]" :class="seat.online ? 'text-emerald-600' : 'text-rose-500'">
-                {{ seat.isAi ? '本地规则型 AI' : seat.online ? '在线' : '断线中' }}
+                {{ seat.isAi ? 'AI 玩家' : seat.online ? '在线' : '断线中' }}
               </div>
             </div>
           </div>
@@ -131,6 +143,15 @@
           <div v-else class="my-2 text-xs text-slate-400 text-center">空座位</div>
 
           <div class="flex gap-1.5">
+            <button
+              v-if="seat.seatIndex === roomStore.mySeat"
+              type="button"
+              class="flex-1 py-1.5 rounded-xl bg-emerald-100/80 dark:bg-emerald-900/45 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold flex items-center justify-center gap-1 hover:bg-emerald-200/70 dark:hover:bg-emerald-900/70 transition"
+              @click="showProfileModal = true"
+            >
+              <Pencil class="w-3 h-3" />
+              改名片
+            </button>
             <button
               v-if="!seat.playerId && roomStore.connectionState === 'connected'"
               type="button"
@@ -212,25 +233,51 @@
     </div>
 
     <InviteModal v-if="showInvite" @close="showInvite = false" />
+    <RoomRenameModal v-if="showRenameModal && room" @close="showRenameModal = false" />
+    <ProfileModal v-if="showProfileModal" @close="showProfileModal = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, QrCode } from 'lucide-vue-next';
+import { ArrowLeft, Pencil, QrCode } from 'lucide-vue-next';
 import AvatarBadge from '@/components/AvatarBadge.vue';
+import GameChatControl from '@/components/GameChatControl.vue';
+import ProfileModal from '@/components/ProfileModal.vue';
+import RoomRenameModal from '@/components/RoomRenameModal.vue';
+import SeatChatBubble from '@/components/SeatChatBubble.vue';
 import { CORNER_META, getSeatCorners, normalizeCheckersConfig } from '@/games/checkers/rules/config';
+import { useAppStore } from '@/stores/app';
 import { useRoomStore } from '@/stores/room';
 import { getPlatformAdapter } from '@/platform';
 import { useBackHandler } from '@/utils/backButton';
 import InviteModal from '@/views/invite/InviteModal.vue';
 
 const router = useRouter();
+const appStore = useAppStore();
 const roomStore = useRoomStore();
 
 const room = computed(() => roomStore.room);
 const showInvite = ref(false);
+const showRenameModal = ref(false);
+const showProfileModal = ref(false);
+const promptedRoomKey = ref<string | null>(null);
+
+watch(
+  [() => room.value?.roomId, () => room.value?.status, () => appStore.isUsingRandomNickname],
+  ([roomId, status, isRandom]) => {
+    if (!roomId) {
+      promptedRoomKey.value = null;
+      return;
+    }
+    if (status === 'waiting' && isRandom && promptedRoomKey.value !== roomId) {
+      promptedRoomKey.value = roomId;
+      showRenameModal.value = true;
+    }
+  },
+  { immediate: true }
+);
 
 async function openHostWindow() {
   try {
@@ -244,6 +291,11 @@ const emptySeatsCount = computed(() => (room.value?.seats ?? []).filter((s) => s
 const mySeatObj = computed(() =>
   roomStore.mySeat !== null && room.value ? room.value.seats[roomStore.mySeat] : null
 );
+
+function seatBubblePlacement(idx: number) {
+  if (idx < 2) return idx % 2 === 0 ? 'below-start' : 'below-end';
+  return idx % 2 === 0 ? 'above-start' : 'above-end';
+}
 
 function seatRoleLabel(seatIndex: number): string {
   const r = room.value;
@@ -327,6 +379,14 @@ async function startGame(autoFillAi: boolean) {
 }
 
 useBackHandler(async () => {
+  if (showRenameModal.value) {
+    showRenameModal.value = false;
+    return true;
+  }
+  if (showProfileModal.value) {
+    showProfileModal.value = false;
+    return true;
+  }
   if (showInvite.value) {
     showInvite.value = false;
     return true;

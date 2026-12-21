@@ -513,25 +513,32 @@ function finalizeWinRound(
     number
   ];
 
+  const dealerFactor = (winnerSeat: number, loserSeat: number) =>
+    config.enableDealerDouble && (winnerSeat === state.dealer || loserSeat === state.dealer) ? 2 : 1;
+
   if (params.resultType === 'zimo') {
     const detail = params.winDetails[0];
     const winner = detail.seatIndex;
     const perLoserHu = config.baseScore * detail.evaluation.finalMultiplier;
     const perLoserBird = birdResult.effectiveHitCount * config.birdScore;
     for (let s = 0; s < 4; s++) {
-      if (s === winner) {
-        huDeltas[s] += perLoserHu * 3;
-        birdDeltas[s] += perLoserBird * 3;
-      } else {
-        huDeltas[s] -= perLoserHu;
-        birdDeltas[s] -= perLoserBird;
-      }
+      if (s === winner) continue;
+      const huPay = perLoserHu * dealerFactor(winner, s);
+      huDeltas[s] -= huPay;
+      huDeltas[winner] += huPay;
+      birdDeltas[s] -= perLoserBird;
+      birdDeltas[winner] += perLoserBird;
     }
   } else {
     const robbed = params.beRobbedSeat!;
     for (const detail of params.winDetails) {
       const winner = detail.seatIndex;
-      const huTotal = config.baseScore * detail.evaluation.finalMultiplier * 3;
+      const perLoserHu = config.baseScore * detail.evaluation.finalMultiplier;
+      let huTotal = 0;
+      for (let s = 0; s < 4; s++) {
+        if (s === winner) continue;
+        huTotal += perLoserHu * dealerFactor(winner, s);
+      }
       const birdTotal = birdResult.effectiveHitCount * config.birdScore * 3;
       huDeltas[winner] += huTotal;
       huDeltas[robbed] -= huTotal;
@@ -586,12 +593,18 @@ function finalizeWinRound(
     roundDeltas,
     cumulativeAfter,
     gangRecords: state.roundGangRecords.map((r) => ({ ...r })),
-    durationMs
+    durationMs,
+    dealerDoubleApplied: config.enableDealerDouble
   };
   const roundHistory = [...state.roundHistory, historyEntry];
 
   const firstDetail = params.winDetails[0];
   const tagSummary = firstDetail.evaluation.tags.join('·');
+  const dealerSummary = config.enableDealerDouble
+    ? params.winners.includes(state.dealer)
+      ? ' · 庄赢×2'
+      : ' · 庄付×2'
+    : '';
   const birdSummary =
     config.birdCount > 0
       ? birdResult.goldenBirdTriggered
@@ -601,9 +614,9 @@ function finalizeWinRound(
   const summary =
     params.resultType === 'qiang_gang'
       ? params.winners.length > 1
-        ? `座位 ${params.winners.map((w) => w + 1).join('、')} 一杠多响抢杠胡（${tagSummary}）${birdSummary}`
-        : `座位 ${firstDetail.seatIndex + 1} 抢杠胡（${tagSummary} ×${firstDetail.evaluation.finalMultiplier}）${birdSummary}`
-      : `座位 ${firstDetail.seatIndex + 1} 自摸胡牌（${tagSummary} ×${firstDetail.evaluation.finalMultiplier}）${birdSummary}`;
+        ? `座位 ${params.winners.map((w) => w + 1).join('、')} 一杠多响抢杠胡（${tagSummary}）${birdSummary}${dealerSummary}`
+        : `座位 ${firstDetail.seatIndex + 1} 抢杠胡（${tagSummary} ×${firstDetail.evaluation.finalMultiplier}）${birdSummary}${dealerSummary}`
+      : `座位 ${firstDetail.seatIndex + 1} 自摸胡牌（${tagSummary} ×${firstDetail.evaluation.finalMultiplier}）${birdSummary}${dealerSummary}`;
 
   const settlement: MahjongSettlement = {
     roundNumber: state.roundNumber,
@@ -634,7 +647,8 @@ function finalizeWinRound(
     gangRecords: historyEntry.gangRecords,
     matchStats: nextStats,
     roundHistory,
-    durationMs
+    durationMs,
+    dealerDoubleApplied: config.enableDealerDouble
   };
 
   return {
@@ -702,7 +716,8 @@ function finalizeDrawRound(state: MahjongState, config: MahjongConfig): MahjongS
     roundDeltas,
     cumulativeAfter,
     gangRecords,
-    durationMs
+    durationMs,
+    dealerDoubleApplied: false
   };
   const roundHistory = [...state.roundHistory, historyEntry];
 
@@ -730,7 +745,8 @@ function finalizeDrawRound(state: MahjongState, config: MahjongConfig): MahjongS
     gangRecords,
     matchStats: nextStats,
     roundHistory,
-    durationMs
+    durationMs,
+    dealerDoubleApplied: false
   };
 
   return {
@@ -1589,6 +1605,7 @@ export function buildMahjongSettlement(
     gangRecords: [...state.roundGangRecords],
     matchStats: cloneStats(state.matchStats),
     roundHistory: [...state.roundHistory],
-    durationMs: 0
+    durationMs: 0,
+    dealerDoubleApplied: false
   };
 }

@@ -430,10 +430,12 @@ describe('Hongzhong Mahjong Module', () => {
       expect(settlement.resultType).toBe('qiang_gang');
       expect(settlement.winners).toEqual([p1, p2]);
       expect(settlement.nextDealer).toBe(p1); // closest anti-clockwise from d
-      // Each winner: 无红中平胡(×2) * base(2) * 3 = 12 hu + 1 bird * 2 * 3 = 6 bird = +18
-      expect(settlement.huDeltas[p1]).toBe(12);
-      expect(settlement.huDeltas[p2]).toBe(12);
-      expect(settlement.huDeltas[d]).toBe(-24);
+      // Each winner (enableDealerDouble: true): 无红中平胡(×2) * base(2) = 4 per non-dealer;
+      // 1 dealer share (2×4=8) + 2 non-dealer shares (2×4=8) = 16 hu + 1 bird * 2 * 3 = 6 bird = +22
+      expect(settlement.dealerDoubleApplied).toBe(true);
+      expect(settlement.huDeltas[p1]).toBe(16);
+      expect(settlement.huDeltas[p2]).toBe(16);
+      expect(settlement.huDeltas[d]).toBe(-32);
       expect(settlement.birdDeltas[p1]).toBe(6);
       expect(settlement.birdDeltas[p2]).toBe(6);
       expect(settlement.birdDeltas[d]).toBe(-12);
@@ -441,11 +443,12 @@ describe('Hongzhong Mahjong Module', () => {
       expect(settlement.roundDeltas.reduce((a, b) => a + b, 0)).toBe(0);
     });
 
-    it('matches the exact 10.6 scoring example and triggers Golden Bird when enabled', () => {
+    it('matches the exact 10.6 scoring example (flat without dealer double) and triggers Golden Bird when enabled', () => {
       const cfg: MahjongConfig = {
         ...DEFAULT_MAHJONG_CONFIG,
         birdCount: 4,
-        enableGoldenBird: false
+        enableGoldenBird: false,
+        enableDealerDouble: false
       };
       const state = createInitialMahjongState(cfg, 101);
       const d = state.dealer;
@@ -505,6 +508,108 @@ describe('Hongzhong Mahjong Module', () => {
       expect(goldRes.nextState.lastRoundSettlement?.birdResult?.goldenBirdTriggered).toBe(true);
       expect(goldRes.nextState.lastRoundSettlement?.birdResult?.effectiveHitCount).toBe(4);
       expect(goldRes.nextState.lastRoundSettlement?.birdDeltas[dg]).toBe(24);
+    });
+
+    it('applies dealer reward and penalty (win more / lose more) when enableDealerDouble is true', () => {
+      const cfg: MahjongConfig = {
+        ...DEFAULT_MAHJONG_CONFIG,
+        baseScore: 2,
+        birdCount: 0,
+        enableDealerDouble: true
+      };
+
+      // Case 1: Dealer zimo -> each of 3 non-dealers pays 2×U, dealer wins 6×U
+      const sDealerWin = createInitialMahjongState(cfg, 411);
+      const d1 = sDealerWin.dealer;
+      // Plain PingHu with Hongzhong (×1) -> U = 2 * 1 = 2
+      sDealerWin.hands[d1] = sortMahjongHand(
+        hand(['1w', '2w', '3w', '4t', '5t', '6t', '7s', '8s', '9s', '2w', '2w', '2w', '5t', 'hz'])
+      );
+      sDealerWin.actionCount = 1; // avoid TianHu
+      const r1 = applyMahjongAction(sDealerWin, d1, { type: 'HU' }, cfg);
+      const st1 = r1.nextState.lastRoundSettlement!;
+      expect(st1.dealerDoubleApplied).toBe(true);
+      expect(st1.huDeltas[d1]).toBe(12);
+      for (let i = 0; i < 4; i++) {
+        if (i !== d1) expect(st1.huDeltas[i]).toBe(-4);
+      }
+      expect(st1.roundDeltas.reduce((a, b) => a + b, 0)).toBe(0);
+      expect(st1.summary).toContain('庄赢×2');
+
+      // Case 2: Non-dealer zimo -> dealer pays 2×U, other 2 non-dealers pay 1×U, winner gets 4×U
+      const sNonDealerWin = createInitialMahjongState(cfg, 412);
+      const d2 = sNonDealerWin.dealer;
+      const w2 = (d2 + 1) % 4;
+      sNonDealerWin.currentTurn = w2;
+      sNonDealerWin.hands[w2] = sortMahjongHand(
+        hand(['1w', '2w', '3w', '4t', '5t', '6t', '7s', '8s', '9s', '2w', '2w', '2w', '5t', 'hz'])
+      );
+      sNonDealerWin.playerHasActed[w2] = true; // avoid DiHu
+      const r2 = applyMahjongAction(sNonDealerWin, w2, { type: 'HU' }, cfg);
+      const st2 = r2.nextState.lastRoundSettlement!;
+      expect(st2.huDeltas[w2]).toBe(8);
+      expect(st2.huDeltas[d2]).toBe(-4);
+      for (let i = 0; i < 4; i++) {
+        if (i !== w2 && i !== d2) expect(st2.huDeltas[i]).toBe(-2);
+      }
+      expect(st2.roundDeltas.reduce((a, b) => a + b, 0)).toBe(0);
+      expect(st2.summary).toContain('庄付×2');
+
+      // Case 3: Dealer qiang-gang-hu robbing non-dealer -> robbed pays 6×U
+      const sDealerRob = createInitialMahjongState(cfg, 413);
+      const d3 = sDealerRob.dealer;
+      const gangSeat = (d3 + 1) % 4;
+      sDealerRob.currentTurn = gangSeat;
+      sDealerRob.melds[gangSeat] = [
+        { type: 'peng', tileCode: c('5t'), tiles: hand(['5t', '5t', '5t']), fromSeat: d3 }
+      ];
+      sDealerRob.hands[gangSeat] = sortMahjongHand(
+        hand(['5t', '1w', '2w', '3w', '4s', '5s', '6s', '7w', '8w', '9w', '2s'])
+      );
+      // Dealer waits on 5t (with Hongzhong -> 平胡 ×1 -> U = 2)
+      sDealerRob.hands[d3] = sortMahjongHand(
+        hand(['1w', '2w', '3w', '4t', '6t', '7s', '8s', '9s', '2s', '2s', '2s', '9w', 'hz'])
+      );
+      sDealerRob.hands[(d3 + 2) % 4] = sortMahjongHand(
+        hand(['1w', '1w', '2w', '2w', '3w', '3w', '4s', '4s', '6s', '6s', '7s', '8s', '9s'])
+      );
+      sDealerRob.hands[(d3 + 3) % 4] = sortMahjongHand(
+        hand(['1w', '1w', '2w', '2w', '3w', '3w', '4s', '4s', '6s', '6s', '7s', '8s', '9s'])
+      );
+      let r3 = applyMahjongAction(sDealerRob, gangSeat, { type: 'BU_GANG', tileCode: c('5t') }, cfg);
+      expect(r3.nextState.phase).toBe('QIANG_GANG_WINDOW');
+      r3 = applyMahjongAction(r3.nextState, d3, { type: 'QIANG_GANG_HU' }, cfg);
+      const st3 = r3.nextState.lastRoundSettlement!;
+      expect(st3.huDeltas[d3]).toBe(12);
+      expect(st3.huDeltas[gangSeat]).toBe(-12);
+      expect(st3.roundDeltas.reduce((a, b) => a + b, 0)).toBe(0);
+
+      // Case 4: Non-dealer qiang-gang-hu robbing dealer -> robbed dealer pays 4×U
+      const sRobDealer = createInitialMahjongState(cfg, 414);
+      const d4 = sRobDealer.dealer;
+      const robSeat = (d4 + 1) % 4;
+      sRobDealer.melds[d4] = [
+        { type: 'peng', tileCode: c('5t'), tiles: hand(['5t', '5t', '5t']), fromSeat: robSeat }
+      ];
+      sRobDealer.hands[d4] = sortMahjongHand(
+        hand(['5t', '1w', '2w', '3w', '4s', '5s', '6s', '7w', '8w', '9w', '2s'])
+      );
+      sRobDealer.hands[robSeat] = sortMahjongHand(
+        hand(['1w', '2w', '3w', '4t', '6t', '7s', '8s', '9s', '2s', '2s', '2s', '9w', 'hz'])
+      );
+      sRobDealer.hands[(d4 + 2) % 4] = sortMahjongHand(
+        hand(['1w', '1w', '2w', '2w', '3w', '3w', '4s', '4s', '6s', '6s', '7s', '8s', '9s'])
+      );
+      sRobDealer.hands[(d4 + 3) % 4] = sortMahjongHand(
+        hand(['1w', '1w', '2w', '2w', '3w', '3w', '4s', '4s', '6s', '6s', '7s', '8s', '9s'])
+      );
+      let r4 = applyMahjongAction(sRobDealer, d4, { type: 'BU_GANG', tileCode: c('5t') }, cfg);
+      expect(r4.nextState.phase).toBe('QIANG_GANG_WINDOW');
+      r4 = applyMahjongAction(r4.nextState, robSeat, { type: 'QIANG_GANG_HU' }, cfg);
+      const st4 = r4.nextState.lastRoundSettlement!;
+      expect(st4.huDeltas[robSeat]).toBe(8);
+      expect(st4.huDeltas[d4]).toBe(-8);
+      expect(st4.roundDeltas.reduce((a, b) => a + b, 0)).toBe(0);
     });
 
     it('keeps gang scores on draw when keepGangScoreOnDraw is true and clears when false, and keeps dealer', () => {

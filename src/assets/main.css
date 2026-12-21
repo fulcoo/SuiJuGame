@@ -59,6 +59,49 @@ html.dark #app {
   animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes emojiPop {
+  0% { transform: scale(0.4) rotate(-14deg); opacity: 0; }
+  50% { transform: scale(1.22) rotate(8deg); opacity: 1; }
+  75% { transform: scale(0.95) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.animate-emoji-pop {
+  animation: emojiPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.chat-bubble-enter-active {
+  animation: popIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.chat-bubble-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.chat-bubble-leave-to {
+  opacity: 0;
+  transform: translateX(18px) scale(0.92);
+}
+
+@keyframes seatBubbleIn {
+  0% { opacity: 0; transform: scale(0.72); }
+  65% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.seat-bubble-enter-active {
+  animation: seatBubbleIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.seat-bubble-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.seat-bubble-leave-to {
+  opacity: 0;
+  transform: scale(0.84);
+}
+
 .reduced-motion * {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;

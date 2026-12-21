@@ -48,8 +48,8 @@
         </div>
         <div class="p-4 flex items-center justify-between">
           <div>
-            <div class="text-sm font-medium">本地音效</div>
-            <div class="text-xs text-slate-400">出牌、炸弹、胜利提示音（零外部资源）</div>
+            <div class="text-sm font-medium">游戏音效</div>
+            <div class="text-xs text-slate-400">出牌、胜利与回合提示音</div>
           </div>
           <input
             type="checkbox"
@@ -58,22 +58,54 @@
             @change="appStore.updateSettings({ sfxEnabled: ($event.target as HTMLInputElement).checked })"
           />
         </div>
-        <div class="p-4 flex items-center justify-between">
-          <div>
-            <div class="text-sm font-medium">轻量背景氛围音</div>
-            <div class="text-xs text-slate-400">柔和五声音阶循环伴奏</div>
+        <div class="p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-medium">背景音乐</div>
+              <div class="text-xs text-slate-400">
+                {{ appStore.settings.bgmEnabled ? `当前：${currentBgmTrack.name}` : '已关闭' }}
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition active:scale-95"
+                @click="appStore.cycleBgmTrack()"
+              >
+                下一首
+              </button>
+              <input
+                type="checkbox"
+                class="w-4 h-4 accent-emerald-600"
+                aria-label="背景音乐开关"
+                :checked="appStore.settings.bgmEnabled"
+                @change="appStore.updateSettings({ bgmEnabled: ($event.target as HTMLInputElement).checked })"
+              />
+            </div>
           </div>
-          <input
-            type="checkbox"
-            class="w-4 h-4 accent-emerald-600"
-            :checked="appStore.settings.bgmEnabled"
-            @change="appStore.updateSettings({ bgmEnabled: ($event.target as HTMLInputElement).checked })"
-          />
+
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="track in BGM_TRACKS"
+              :key="track.id"
+              type="button"
+              :data-settings-bgm-track="track.id"
+              class="px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition"
+              :class="
+                appStore.settings.bgmTrack === track.id
+                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+              "
+              @click="appStore.updateSettings({ bgmTrack: track.id, bgmEnabled: true })"
+            >
+              {{ track.name }}
+            </button>
+          </div>
         </div>
         <div class="p-4 flex items-center justify-between">
           <div>
             <div class="text-sm font-medium">震动反馈</div>
-            <div class="text-xs text-slate-400">炸弹与同花顺时震动提示</div>
+            <div class="text-xs text-slate-400">关键操作与回合提醒震动</div>
           </div>
           <input
             type="checkbox"
@@ -85,7 +117,7 @@
         <div class="p-4 flex items-center justify-between">
           <div>
             <div class="text-sm font-medium">减少动画</div>
-            <div class="text-xs text-slate-400">适配低功耗或旧机型流畅运行</div>
+            <div class="text-xs text-slate-400">减少界面动效</div>
           </div>
           <input
             type="checkbox"
@@ -197,18 +229,22 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, Share2 } from 'lucide-vue-next';
 import AvatarBadge from '@/components/AvatarBadge.vue';
 import ProfileModal from '@/components/ProfileModal.vue';
 import { useAppStore } from '@/stores/app';
 import { useBackHandler } from '@/utils/backButton';
+import { BGM_TRACKS } from '@/utils/sound';
 
 const router = useRouter();
 const appStore = useAppStore();
 const showProfile = ref(false);
 const showShareHelp = ref(false);
+const currentBgmTrack = computed(
+  () => BGM_TRACKS.find((t) => t.id === appStore.settings.bgmTrack) ?? BGM_TRACKS[0]
+);
 
 useBackHandler(() => {
   if (showShareHelp.value) {

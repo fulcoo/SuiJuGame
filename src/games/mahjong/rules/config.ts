@@ -20,7 +20,8 @@ export const DEFAULT_MAHJONG_CONFIG: MahjongConfig = {
   enableTianDiHu: true,
   enableGoldenBird: false,
   keepGangScoreOnDraw: true,
-  enablePassPengLimit: true
+  enablePassPengLimit: true,
+  enableDealerDouble: true
 };
 
 export interface MahjongRulePreset {
@@ -51,7 +52,8 @@ export const MAHJONG_RULE_PRESETS: Record<Exclude<MahjongPresetKey, 'custom'>, M
       enableTianDiHu: true,
       enableGoldenBird: false,
       keepGangScoreOnDraw: true,
-      enablePassPengLimit: true
+      enablePassPengLimit: true,
+      enableDealerDouble: true
     }
   },
   high_stakes: {
@@ -75,7 +77,8 @@ export const MAHJONG_RULE_PRESETS: Record<Exclude<MahjongPresetKey, 'custom'>, M
       enableTianDiHu: true,
       enableGoldenBird: true,
       keepGangScoreOnDraw: true,
-      enablePassPengLimit: true
+      enablePassPengLimit: true,
+      enableDealerDouble: true
     }
   },
   eight_wild_fun: {
@@ -99,7 +102,8 @@ export const MAHJONG_RULE_PRESETS: Record<Exclude<MahjongPresetKey, 'custom'>, M
       enableTianDiHu: true,
       enableGoldenBird: true,
       keepGangScoreOnDraw: true,
-      enablePassPengLimit: true
+      enablePassPengLimit: true,
+      enableDealerDouble: true
     }
   }
 };
@@ -246,6 +250,12 @@ export const MAHJONG_CONFIG_SCHEMA: GameConfigField[] = [
     label: '过碰限制',
     description: '放弃碰牌后，下次自己摸牌前不可再碰同一张牌',
     type: 'boolean'
+  },
+  {
+    key: 'enableDealerDouble',
+    label: '庄家奖惩（赢输双倍）',
+    description: '庄家胡牌时三家各付双倍胡牌分，闲家胡牌时庄家付双倍胡牌分',
+    type: 'boolean'
   }
 ];
 
@@ -288,6 +298,7 @@ export function normalizeMahjongConfig(raw?: Record<string, unknown> | null): Ma
     enableTianDiHu: pickBool(src.enableTianDiHu, DEFAULT_MAHJONG_CONFIG.enableTianDiHu),
     enableGoldenBird: pickBool(src.enableGoldenBird, DEFAULT_MAHJONG_CONFIG.enableGoldenBird),
     keepGangScoreOnDraw: pickBool(src.keepGangScoreOnDraw, DEFAULT_MAHJONG_CONFIG.keepGangScoreOnDraw),
-    enablePassPengLimit: pickBool(src.enablePassPengLimit, DEFAULT_MAHJONG_CONFIG.enablePassPengLimit)
+    enablePassPengLimit: pickBool(src.enablePassPengLimit, DEFAULT_MAHJONG_CONFIG.enablePassPengLimit),
+    enableDealerDouble: pickBool(src.enableDealerDouble, DEFAULT_MAHJONG_CONFIG.enableDealerDouble)
   };
 }

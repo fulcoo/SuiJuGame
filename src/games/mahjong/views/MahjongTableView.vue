@@ -1,12 +1,14 @@
 <template>
   <div
-    class="fixed inset-0 text-white flex flex-col justify-between overflow-hidden safe-area-pad transition-colors duration-300"
-    :class="themeBgClass"
+    class="fixed inset-0 text-white flex flex-col justify-between overflow-hidden transition-colors duration-300"
+    :class="[themeBgClass, isCssLandscape ? (cssRotateDeg === 90 ? 'mahjong-css-landscape-cw' : 'mahjong-css-landscape-ccw') : 'safe-area-pad']"
+    :style="rootStageStyle"
     :data-table-theme="tableTheme"
+    :data-css-landscape="isCssLandscape ? 'true' : undefined"
   >
     <!-- Portrait Orientation Guard (Blocks portrait play) -->
     <div
-      v-if="isPortrait"
+      v-if="showPortraitGuard"
       data-mahjong-portrait-guard
       class="fixed inset-0 z-[60] flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-emerald-950 via-slate-950 to-emerald-950"
     >
@@ -37,9 +39,9 @@
         </div>
 
         <div class="space-y-1.5">
-          <h2 class="text-lg font-black text-amber-200 tracking-wide">红中麻将仅支持横屏游玩</h2>
+          <h2 class="text-lg font-black text-amber-200 tracking-wide">请横屏游玩红中麻将</h2>
           <p class="text-xs text-emerald-100/80 leading-relaxed">
-            为保证四家牌河、副露与 14 张手牌的清晰操控体验，请将设备横向握持后继续对局。
+            横屏视野更佳，请横握手机或直接进入。
           </p>
         </div>
 
@@ -49,7 +51,7 @@
             class="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-black shadow-lg active:scale-95 transition"
             @click="tryForceLandscape"
           >
-            尝试全屏横屏
+            横屏进入
           </button>
           <button
             type="button"
@@ -65,7 +67,7 @@
     <!-- Landscape Table UI -->
     <template v-else>
       <!-- Ultra-Compact Top HUD -->
-      <header class="flex items-center justify-between px-2.5 py-1 bg-black/35 border-b border-amber-400/20 text-[11px] z-20 shrink-0">
+      <header class="flex items-center justify-between px-2.5 py-1 bg-black/35 border-b border-amber-400/20 text-[11px] z-40 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
@@ -122,6 +124,18 @@
             <span class="hidden sm:inline">战绩</span>
           </button>
           <button
+            v-if="isCssLandscape"
+            type="button"
+            class="px-2 py-0.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 flex items-center gap-1 text-amber-200"
+            title="翻转横屏方向"
+            @click="flipCssLandscape"
+          >
+            <RotateCw class="w-3.5 h-3.5" />
+            <span class="hidden sm:inline">翻转</span>
+          </button>
+          <GameChatControl variant="dark-table" compact />
+          <BgmControl variant="dark-table" compact />
+          <button
             type="button"
             class="p-1 rounded-lg bg-white/10 hover:bg-white/20"
             title="音效开关"
@@ -150,16 +164,20 @@
         <div class="pointer-events-none absolute inset-1.5 sm:inset-2.5 rounded-3xl border border-amber-400/15" />
 
         <!-- TOP SEAT (Opposite) -->
-        <section class="relative z-10 flex items-center justify-center gap-2 sm:gap-3 shrink-0 pt-0.5">
+        <section
+          class="relative flex items-center justify-center gap-2 sm:gap-3 shrink-0 pt-0.5"
+          :class="roomStore.activeSeatBubbles[topSeat] ? 'z-30' : 'z-10'"
+        >
           <div
             class="relative flex items-center gap-1.5 px-2 py-0.5 rounded-xl border backdrop-blur-sm transition"
             :class="seatCardClass(topSeat)"
           >
+            <SeatChatBubble :seat-index="topSeat" placement="below" />
             <AvatarBadge :avatar-id="seatInfo(topSeat).avatar" :size="20" />
             <div class="flex items-center gap-1 text-[10px]">
               <span class="px-1 rounded bg-white/10 text-emerald-200 font-bold">{{ windLabel(topSeat) }}</span>
               <span class="font-semibold max-w-[68px] truncate">{{ seatInfo(topSeat).nickname }}</span>
-              <span v-if="view.dealer === topSeat" class="px-1 rounded bg-amber-400 text-slate-950 text-[9px] font-black">庄</span>
+              <span v-if="view.dealer === topSeat" class="px-1 rounded bg-amber-400 text-slate-950 text-[9px] font-black">{{ config.enableDealerDouble ? '庄×2' : '庄' }}</span>
               <span class="font-mono font-bold text-amber-200">{{ view.cumulativeScores[topSeat] }}</span>
               <span class="text-emerald-200/80">{{ view.handCounts[topSeat] }}张</span>
             </div>
@@ -197,20 +215,24 @@
         </section>
 
         <!-- MIDDLE ARENA: Left Seat + Center Rivers & Compass + Right Seat -->
-        <section class="relative z-10 flex-1 grid grid-cols-[minmax(130px,1fr)_auto_minmax(130px,1fr)] items-center gap-2 sm:gap-4 min-h-0 my-0.5">
+        <section
+          class="relative flex-1 grid grid-cols-[minmax(130px,1fr)_auto_minmax(130px,1fr)] items-center gap-2 sm:gap-4 min-h-0 my-0.5"
+          :class="roomStore.activeSeatBubbles[leftSeat] || roomStore.activeSeatBubbles[rightSeat] ? 'z-30' : 'z-10'"
+        >
           <!-- LEFT SEAT + LEFT RIVER -->
           <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 h-full">
             <div
               class="relative w-[60px] sm:w-[74px] shrink-0 flex flex-col items-center p-1 rounded-xl border backdrop-blur-sm transition"
-              :class="seatCardClass(leftSeat)"
+              :class="[seatCardClass(leftSeat), roomStore.activeSeatBubbles[leftSeat] ? 'z-30' : '']"
             >
+              <SeatChatBubble :seat-index="leftSeat" placement="right" />
               <div class="relative">
                 <AvatarBadge :avatar-id="seatInfo(leftSeat).avatar" :size="22" />
                 <span
                   v-if="view.dealer === leftSeat"
                   class="absolute -top-1 -right-2 px-1 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-tight"
                 >
-                  庄
+                  {{ config.enableDealerDouble ? '庄×2' : '庄' }}
                 </span>
               </div>
               <div class="text-[10px] font-semibold mt-0.5 truncate max-w-full">{{ seatInfo(leftSeat).nickname }}</div>
@@ -371,15 +393,16 @@
 
             <div
               class="relative w-[60px] sm:w-[74px] shrink-0 flex flex-col items-center p-1 rounded-xl border backdrop-blur-sm transition"
-              :class="seatCardClass(rightSeat)"
+              :class="[seatCardClass(rightSeat), roomStore.activeSeatBubbles[rightSeat] ? 'z-30' : '']"
             >
+              <SeatChatBubble :seat-index="rightSeat" placement="left" />
               <div class="relative">
                 <AvatarBadge :avatar-id="seatInfo(rightSeat).avatar" :size="22" />
                 <span
                   v-if="view.dealer === rightSeat"
                   class="absolute -top-1 -right-2 px-1 rounded bg-amber-400 text-slate-950 text-[8px] font-black leading-tight"
                 >
-                  庄
+                  {{ config.enableDealerDouble ? '庄×2' : '庄' }}
                 </span>
               </div>
               <div class="text-[10px] font-semibold mt-0.5 truncate max-w-full">{{ seatInfo(rightSeat).nickname }}</div>
@@ -391,13 +414,24 @@
         </section>
 
         <!-- BOTTOM SELF ZONE -->
-        <section class="relative z-10 flex flex-col items-center gap-1 shrink-0 pb-0.5">
+        <section
+          class="relative flex flex-col items-center gap-1 shrink-0 pb-0.5"
+          :class="roomStore.activeSeatBubbles[mySeat] ? 'z-30' : 'z-10'"
+        >
           <!-- Floating Action & Ting Preview Layer -->
           <div class="flex flex-wrap items-center justify-center gap-2 min-h-[28px]">
+            <!-- Persistent My Turn Indicator -->
+            <span
+              v-if="isMyActionTurn"
+              class="px-2.5 py-0.5 rounded-full text-[10px] font-black shadow-lg animate-pulse shrink-0"
+              :class="avail.canHu || avail.canQiangGangHu ? 'bg-rose-500 text-white border border-amber-200' : 'bg-amber-400 text-slate-950 border border-white/70'"
+            >
+              {{ myTurnChipText }}
+            </span>
             <!-- Ting Preview Strip -->
             <div
               v-if="activeWaits.length > 0"
-              class="flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-black/80 border border-amber-400/55 shadow-xl max-w-[92vw] overflow-x-auto animate-pop-in"
+              class="flex items-center gap-1.5 px-2.5 py-1 rounded-2xl bg-black/80 border border-amber-400/55 shadow-xl max-w-[92%] overflow-x-auto animate-pop-in"
             >
               <span class="text-[10px] font-bold text-amber-300 shrink-0">
                 {{ selectedTileWaits ? '打出可听：' : '听牌中：' }}
@@ -499,14 +533,15 @@
             <!-- My Badge -->
             <div
               class="relative flex items-center gap-1.5 px-2.5 py-1 rounded-xl border shrink-0 transition"
-              :class="seatCardClass(mySeat)"
+              :class="[seatCardClass(mySeat), roomStore.activeSeatBubbles[mySeat] ? 'z-30' : '']"
             >
+              <SeatChatBubble :seat-index="mySeat" placement="above-start" />
               <AvatarBadge :avatar-id="seatInfo(mySeat).avatar" :size="24" />
               <div class="leading-tight">
                 <div class="text-[10px] font-bold flex items-center gap-1">
                   <span class="px-1 rounded bg-white/10 text-emerald-200">{{ windLabel(mySeat) }}</span>
                   <span class="max-w-[68px] truncate">{{ seatInfo(mySeat).nickname }}</span>
-                  <span v-if="view.dealer === mySeat" class="px-1 rounded bg-amber-400 text-slate-950 text-[8px] font-black">庄</span>
+                  <span v-if="view.dealer === mySeat" class="px-1 rounded bg-amber-400 text-slate-950 text-[8px] font-black">{{ config.enableDealerDouble ? '庄×2' : '庄' }}</span>
                 </div>
                 <div class="text-[11px] font-mono font-bold text-amber-200">
                   {{ view.cumulativeScores[mySeat] }} 分
@@ -570,9 +605,18 @@
       </main>
     </template>
 
+    <!-- Turn Alert (inside rotated root container) -->
+    <TurnAlert
+      :active="isMyActionTurn"
+      :title="turnAlertTitle"
+      :subtitle="turnAlertSubtitle"
+      :accent="turnAlertAccent"
+      :trigger-key="turnAlertKey"
+    />
+
     <!-- Center Event Stamp Banner -->
     <div
-      v-if="tableBanner && !isPortrait"
+      v-if="tableBanner && !showPortraitGuard"
       role="status"
       class="pointer-events-none fixed inset-0 z-30 flex items-center justify-center p-4"
     >
@@ -612,7 +656,7 @@
 
     <!-- Round / Match Settlement Modal -->
     <MahjongSettlementModal
-      v-if="!isPortrait && view.lastRoundSettlement && (view.phase === 'ROUND_END' || view.phase === 'MATCH_END')"
+      v-if="!showPortraitGuard && view.lastRoundSettlement && (view.phase === 'ROUND_END' || view.phase === 'MATCH_END')"
       :settlement="view.lastRoundSettlement"
       :seats="seats"
       :my-seat="mySeat"
@@ -624,11 +668,11 @@
 
     <!-- Stats & Round History Modal -->
     <div
-      v-if="showStatsModal && !isPortrait"
+      v-if="showStatsModal && !showPortraitGuard"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
       @click.self="showStatsModal = false"
     >
-      <div class="w-full max-w-lg rounded-3xl bg-slate-900 border border-amber-400/30 p-4 text-white space-y-3 max-h-[86vh] overflow-y-auto">
+      <div class="w-full max-w-lg rounded-3xl bg-slate-900 border border-amber-400/30 p-4 text-white space-y-3 max-h-[86%] overflow-y-auto">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-bold text-amber-200">本场实时战绩</h3>
           <button type="button" class="text-xs text-slate-400 hover:text-white" @click="showStatsModal = false">关闭</button>
@@ -679,11 +723,11 @@
 
     <!-- Rules Reference Modal -->
     <div
-      v-if="showRulesModal && !isPortrait"
+      v-if="showRulesModal && !showPortraitGuard"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
       @click.self="showRulesModal = false"
     >
-      <div class="w-full max-w-lg rounded-3xl bg-slate-900 border border-amber-400/30 p-4 text-white space-y-3 max-h-[86vh] overflow-y-auto">
+      <div class="w-full max-w-lg rounded-3xl bg-slate-900 border border-amber-400/30 p-4 text-white space-y-3 max-h-[86%] overflow-y-auto">
         <div class="flex items-center justify-between">
           <h3 class="text-sm font-bold text-amber-200">红中麻将房间规则</h3>
           <button type="button" class="text-xs text-slate-400 hover:text-white" @click="showRulesModal = false">关闭</button>
@@ -696,12 +740,14 @@
           <div class="p-2 rounded-xl bg-white/5">抓鸟：<b>{{ config.birdCount }}鸟({{ config.birdScore }}分)</b></div>
           <div class="p-2 rounded-xl bg-white/5">封顶：<b>{{ config.maxMultiplier === 0 ? '不封顶' : `${config.maxMultiplier}倍` }}</b></div>
           <div class="p-2 rounded-xl bg-white/5">金鸟：<b>{{ config.enableGoldenBird ? '开启' : '关闭' }}</b></div>
+          <div class="p-2 rounded-xl bg-white/5 col-span-3">庄家奖惩：<b>{{ config.enableDealerDouble ? '开启（×2）' : '关闭' }}</b></div>
         </div>
 
         <div class="text-[11px] text-slate-300 space-y-1 leading-relaxed bg-black/30 p-3 rounded-2xl">
           <p>• 红中为万能牌，不可碰/杠，打出不可被获取；仅自摸胡（抢杠胡除外）。</p>
           <p>• 四红中×4、平胡×1、碰碰胡×2、七对×2（豪华×4/双豪华×8/三豪华×16）。</p>
           <p>• 附加倍率：无红中×2、杠上开花×2、清一色×4（可叠加，天胡×8/地胡×4单独择优）。</p>
+          <p>• 庄家奖惩：{{ config.enableDealerDouble ? '庄家胡牌三家付双倍，闲家胡牌庄家付双倍。' : '未开启。' }}</p>
           <p>• 杠分：明杠放杠付3分、暗杠各付2分(共6)、补杠各付1分(共3)。</p>
           <p>• 中鸟牌：一五九万筒条及红中；{{ config.keepGangScoreOnDraw ? '流局荒庄不荒杠' : '流局不计杠分' }}。</p>
         </div>
@@ -713,8 +759,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, BarChart3, Info, Palette, Volume2, VolumeX } from 'lucide-vue-next';
+import { ArrowLeft, BarChart3, Info, Palette, RotateCw, Volume2, VolumeX } from 'lucide-vue-next';
 import AvatarBadge from '@/components/AvatarBadge.vue';
+import BgmControl from '@/components/BgmControl.vue';
+import GameChatControl from '@/components/GameChatControl.vue';
+import SeatChatBubble from '@/components/SeatChatBubble.vue';
+import TurnAlert from '@/components/TurnAlert.vue';
 import type { RoomSeat } from '@/core/room/types';
 import { getPlatformAdapter } from '@/platform';
 import { useAppStore } from '@/stores/app';
@@ -743,9 +793,37 @@ const topSeat = computed(() => (mySeat.value + 2) % 4);
 const leftSeat = computed(() => (mySeat.value + 3) % 4);
 
 const tableTheme = ref<MahjongTheme>('jade');
-const isPortrait = ref(
-  typeof window !== 'undefined' ? window.innerWidth < window.innerHeight : false
-);
+function readViewport() {
+  if (typeof window === 'undefined') return { w: 1024, h: 768 };
+  return {
+    w: window.visualViewport?.width ?? window.innerWidth,
+    h: window.visualViewport?.height ?? window.innerHeight
+  };
+}
+
+const initialVp = readViewport();
+const vpWidth = ref(initialVp.w);
+const vpHeight = ref(initialVp.h);
+const forceCssLandscape = ref(false);
+const cssRotateDeg = ref<90 | -90>(90);
+
+const isPortrait = computed(() => vpWidth.value < vpHeight.value);
+const isCssLandscape = computed(() => isPortrait.value && forceCssLandscape.value);
+const showPortraitGuard = computed(() => isPortrait.value && !forceCssLandscape.value);
+
+const rootStageStyle = computed(() => {
+  if (!isCssLandscape.value) return undefined;
+  return {
+    width: `${Math.round(vpHeight.value)}px`,
+    height: `${Math.round(vpWidth.value)}px`,
+    top: '50%',
+    left: '50%',
+    right: 'auto',
+    bottom: 'auto',
+    transform: `translate(-50%, -50%) rotate(${cssRotateDeg.value}deg)`,
+    transformOrigin: 'center center'
+  };
+});
 
 const selectedTileId = ref<string | null>(null);
 const showGangPicker = ref(false);
@@ -779,26 +857,41 @@ function cycleTheme() {
 
 function updateOrientationState() {
   if (typeof window === 'undefined') return;
-  isPortrait.value = window.innerWidth < window.innerHeight;
+  const vp = readViewport();
+  vpWidth.value = vp.w;
+  vpHeight.value = vp.h;
+}
+
+function flipCssLandscape() {
+  cssRotateDeg.value = cssRotateDeg.value === 90 ? -90 : 90;
+  soundEngine.playTileClick();
 }
 
 async function tryForceLandscape() {
   const platform = getPlatformAdapter();
-  try {
-    if (typeof document !== 'undefined' && document.documentElement.requestFullscreen && !document.fullscreenElement) {
-      await document.documentElement.requestFullscreen().catch(() => {});
+  if (!appStore.capabilities.isIosBrowser) {
+    try {
+      if (typeof document !== 'undefined' && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+      await platform.setOrientation('landscape').catch(() => {});
+    } catch {
+      // Ignore when browser disallows orientation lock
     }
-    await platform.setOrientation('landscape');
-  } catch {
-    // Ignore when browser disallows orientation lock
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    updateOrientationState();
   }
-  updateOrientationState();
+  if (isPortrait.value) {
+    // Fallback to CSS virtual landscape immediately on iOS Safari or locked-portrait devices
+    forceCssLandscape.value = true;
+  }
 }
 
 onMounted(() => {
   updateOrientationState();
   window.addEventListener('resize', updateOrientationState);
   window.addEventListener('orientationchange', updateOrientationState);
+  window.visualViewport?.addEventListener('resize', updateOrientationState);
   const platform = getPlatformAdapter();
   void platform.setOrientation('landscape').catch(() => {});
   void platform.setKeepScreenOn(true).catch(() => {});
@@ -807,6 +900,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('resize', updateOrientationState);
   window.removeEventListener('orientationchange', updateOrientationState);
+  window.visualViewport?.removeEventListener('resize', updateOrientationState);
   if (bannerTimer) clearTimeout(bannerTimer);
   if (gangPopupTimer) clearTimeout(gangPopupTimer);
   const platform = getPlatformAdapter();
@@ -816,6 +910,47 @@ onUnmounted(() => {
 });
 
 const avail = computed(() => view.value.availableActions);
+
+const isMyActionTurn = computed(
+  () =>
+    !showPortraitGuard.value &&
+    !view.value.trusteeSeats[mySeat.value] &&
+    (avail.value.canDiscard ||
+      avail.value.canHu ||
+      avail.value.canPeng ||
+      avail.value.canMingGang ||
+      avail.value.canQiangGangHu)
+);
+
+const turnAlertTitle = computed(() => {
+  if (avail.value.canQiangGangHu) return '可抢杠胡！';
+  if (avail.value.canHu) return '可自摸胡牌！';
+  if (avail.value.canPeng || avail.value.canMingGang) return '轮到你响应';
+  return '轮到你出牌';
+});
+
+const turnAlertSubtitle = computed(() => {
+  if (avail.value.canQiangGangHu) return '可抢杠胡';
+  if (avail.value.canHu) return '可自摸胡牌';
+  if (avail.value.canPeng || avail.value.canMingGang) return '可碰 / 杠';
+  return '请出牌';
+});
+
+const turnAlertAccent = computed<'amber' | 'rose'>(() =>
+  avail.value.canHu || avail.value.canQiangGangHu ? 'rose' : 'amber'
+);
+
+const myTurnChipText = computed(() => {
+  if (avail.value.canQiangGangHu) return '可抢杠胡';
+  if (avail.value.canHu) return '可自摸胡';
+  if (avail.value.canPeng || avail.value.canMingGang) return '请响应碰/杠';
+  return '轮到你出牌';
+});
+
+const turnAlertKey = computed(
+  () =>
+    `${view.value.roundNumber}-${view.value.phase}-${view.value.wallRemaining}-${avail.value.canHu}-${avail.value.canPeng}-${avail.value.canMingGang}-${avail.value.canQiangGangHu}`
+);
 
 const drawnTile = computed(() => {
   if (!view.value.drawnTileId) return null;
@@ -1226,5 +1361,20 @@ watch(
 
 .animate-rotate-hint {
   animation: rotateHint 2.6s ease-in-out infinite;
+}
+
+/* Rotated safe-area mapping for CSS virtual landscape on portrait phones (e.g. iOS Safari) */
+.mahjong-css-landscape-cw {
+  padding-top: var(--safe-right);
+  padding-right: var(--safe-bottom);
+  padding-bottom: var(--safe-left);
+  padding-left: var(--safe-top);
+}
+
+.mahjong-css-landscape-ccw {
+  padding-top: var(--safe-left);
+  padding-right: var(--safe-top);
+  padding-bottom: var(--safe-right);
+  padding-left: var(--safe-bottom);
 }
 </style>

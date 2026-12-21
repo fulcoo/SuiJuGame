@@ -35,7 +35,7 @@
       {{ modelValue.hongzhongCount === 8 ? '116张(8红中)' : '112张(4红中)' }} ·
       底分{{ modelValue.baseScore }}分 ·
       {{ modelValue.birdCount === 0 ? '不抓鸟' : `抓${modelValue.birdCount}鸟(${modelValue.birdScore}分/鸟)` }} ·
-      {{ modelValue.maxMultiplier === 0 ? '不封顶' : `${modelValue.maxMultiplier}倍封顶` }}
+      {{ modelValue.maxMultiplier === 0 ? '不封顶' : `${modelValue.maxMultiplier}倍封顶` }}<template v-if="modelValue.enableDealerDouble"> · 庄家×2</template>
     </div>
 
     <!-- 8-Hongzhong Entertainment Hint -->
@@ -242,7 +242,8 @@ const gameplayToggles: Array<{ key: keyof MahjongConfig; label: string; desc: st
   { key: 'enableMultiQiangGangHu', label: '一杠多响', desc: '允许多人同时抢同一个补杠' },
   { key: 'enableGoldenBird', label: '金鸟规则', desc: '抓鸟全不中时视作全部中鸟' },
   { key: 'keepGangScoreOnDraw', label: '荒庄不荒杠', desc: '流局时已完成的杠分仍结算' },
-  { key: 'enablePassPengLimit', label: '过碰限制', desc: '弃碰后下一次摸牌前禁碰同牌' }
+  { key: 'enablePassPengLimit', label: '过碰限制', desc: '弃碰后下一次摸牌前禁碰同牌' },
+  { key: 'enableDealerDouble', label: '庄家奖惩 (×2)', desc: '庄赢三家付双倍 · 闲赢庄家付双倍' }
 ];
 
 function isToggleDisabled(key: keyof MahjongConfig): boolean {

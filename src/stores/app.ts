@@ -17,7 +17,7 @@ import {
   saveSettings,
   saveStats
 } from '@/storage/db';
-import { randomNickname } from '@/utils/id';
+import { isSystemRandomNickname, randomNickname, sanitizeAvatar } from '@/utils/id';
 import { soundEngine } from '@/utils/sound';
 
 export const useAppStore = defineStore('app', () => {
@@ -51,6 +51,11 @@ export const useAppStore = defineStore('app', () => {
     return getPlatformAdapter();
   });
   const capabilities = computed(() => platform.value.capabilities);
+  const isUsingRandomNickname = computed(() =>
+    typeof profile.value.isRandomNickname === 'boolean'
+      ? profile.value.isRandomNickname
+      : isSystemRandomNickname(profile.value.nickname)
+  );
 
   function refreshPlatform() {
     platformRevision.value++;
@@ -105,16 +110,38 @@ export const useAppStore = defineStore('app', () => {
     soundEngine.configure({
       sfxEnabled: settings.value.sfxEnabled,
       bgmEnabled: settings.value.bgmEnabled,
+      bgmTrack: settings.value.bgmTrack,
       vibrateEnabled: settings.value.vibrateEnabled
     });
     void syncSystemBars();
   }
 
-  async function updateProfile(patch: Partial<Pick<PlayerProfile, 'nickname' | 'avatar'>>) {
+  async function updateProfile(
+    patch: Partial<Pick<PlayerProfile, 'nickname' | 'avatar' | 'isRandomNickname'>>
+  ) {
+    let nextNickname = profile.value.nickname;
+    let nextIsRandom = profile.value.isRandomNickname;
+
+    if (patch.nickname !== undefined) {
+      const trimmed = patch.nickname.trim().slice(0, 16);
+      if (!trimmed) {
+        nextNickname = randomNickname();
+        nextIsRandom = true;
+      } else {
+        nextNickname = trimmed;
+        nextIsRandom = patch.isRandomNickname ?? isSystemRandomNickname(trimmed);
+      }
+    } else if (patch.isRandomNickname !== undefined) {
+      nextIsRandom = patch.isRandomNickname;
+    }
+
+    const nextAvatar = patch.avatar !== undefined ? sanitizeAvatar(patch.avatar) : profile.value.avatar;
+
     profile.value = {
       ...profile.value,
-      ...patch,
-      nickname: (patch.nickname ?? profile.value.nickname).trim() || randomNickname(),
+      nickname: nextNickname,
+      avatar: nextAvatar,
+      isRandomNickname: nextIsRandom,
       updatedAt: Date.now()
     };
     await saveProfile(profile.value);
@@ -124,6 +151,12 @@ export const useAppStore = defineStore('app', () => {
     settings.value = { ...settings.value, ...patch };
     applyThemeAndAudio();
     await saveSettings(settings.value);
+  }
+
+  async function cycleBgmTrack() {
+    const next = soundEngine.getNextBgmTrack(settings.value.bgmTrack);
+    await updateSettings({ bgmTrack: next, bgmEnabled: true });
+    return next;
   }
 
   async function getGameRulePref<T extends Record<string, unknown>>(gameId: string): Promise<Partial<T> | null> {
@@ -162,9 +195,11 @@ export const useAppStore = defineStore('app', () => {
     appVersion,
     platform,
     capabilities,
+    isUsingRandomNickname,
     init,
     updateProfile,
     updateSettings,
+    cycleBgmTrack,
     getGameRulePref,
     setGameRulePref,
     recordMatch,

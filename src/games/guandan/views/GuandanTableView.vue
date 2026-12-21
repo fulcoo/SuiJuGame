@@ -3,7 +3,7 @@
     class="fixed inset-0 felt-surface text-white flex flex-col justify-between overflow-hidden safe-area-pad"
   >
     <!-- Compact Top Table HUD -->
-    <header class="flex items-center justify-between px-2.5 py-1 bg-black/25 border-b border-white/10 text-[11px] z-20 shrink-0">
+    <header class="flex items-center justify-between px-2.5 py-1 bg-black/25 border-b border-white/10 text-[11px] z-40 shrink-0">
       <div class="flex items-center gap-1.5 sm:gap-2.5">
         <button
           type="button"
@@ -45,6 +45,8 @@
         >
           上轮
         </button>
+        <GameChatControl variant="dark-table" compact />
+        <BgmControl variant="dark-table" compact />
         <button
           type="button"
           class="p-1 rounded-lg bg-white/10 hover:bg-white/20"
@@ -73,13 +75,16 @@
       <!-- Top Player (Teammate) + Top Play Zone -->
       <div class="flex flex-col items-center gap-1 shrink-0">
         <div
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl border backdrop-blur-sm transition"
-          :class="
+          data-seat-card="top"
+          class="relative flex items-center gap-1.5 px-2.5 py-1 rounded-xl border backdrop-blur-sm transition"
+          :class="[
             view.currentTurn === topSeat
               ? 'bg-amber-500/20 border-amber-400 shadow-lg'
-              : 'bg-black/30 border-white/10'
-          "
+              : 'bg-black/30 border-white/10',
+            roomStore.activeSeatBubbles[topSeat] ? 'z-30' : ''
+          ]"
         >
+          <SeatChatBubble :seat-index="topSeat" placement="below" />
           <AvatarBadge :avatar-id="seatInfo(topSeat).avatar" :size="22" />
           <div class="flex items-center gap-1.5 text-[11px] leading-tight">
             <span class="font-semibold max-w-[84px] truncate">{{ seatInfo(topSeat).nickname }}</span>
@@ -124,13 +129,16 @@
       <div class="flex-1 flex items-center justify-between gap-1 sm:gap-2 min-h-0 relative my-0.5">
         <!-- Left Player ((mySeat + 3) % 4) -->
         <div
-          class="w-14 sm:w-[70px] shrink-0 flex flex-col items-center p-1.5 rounded-xl border backdrop-blur-sm transition"
-          :class="
+          data-seat-card="left"
+          class="relative w-14 sm:w-[70px] shrink-0 flex flex-col items-center p-1.5 rounded-xl border backdrop-blur-sm transition"
+          :class="[
             view.currentTurn === leftSeat
               ? 'bg-amber-500/20 border-amber-400 shadow-lg'
-              : 'bg-black/30 border-white/10'
-          "
+              : 'bg-black/30 border-white/10',
+            roomStore.activeSeatBubbles[leftSeat] ? 'z-30' : ''
+          ]"
         >
+          <SeatChatBubble :seat-index="leftSeat" placement="right" />
           <AvatarBadge :avatar-id="seatInfo(leftSeat).avatar" :size="24" />
           <div class="text-[10px] font-semibold mt-0.5 truncate max-w-full">{{ seatInfo(leftSeat).nickname }}</div>
           <div class="text-[10px] text-champagne-200 font-medium">{{ view.cardCounts[leftSeat] }}张</div>
@@ -198,13 +206,16 @@
 
         <!-- Right Player ((mySeat + 1) % 4) -->
         <div
-          class="w-14 sm:w-[70px] shrink-0 flex flex-col items-center p-1.5 rounded-xl border backdrop-blur-sm transition"
-          :class="
+          data-seat-card="right"
+          class="relative w-14 sm:w-[70px] shrink-0 flex flex-col items-center p-1.5 rounded-xl border backdrop-blur-sm transition"
+          :class="[
             view.currentTurn === rightSeat
               ? 'bg-amber-500/20 border-amber-400 shadow-lg'
-              : 'bg-black/30 border-white/10'
-          "
+              : 'bg-black/30 border-white/10',
+            roomStore.activeSeatBubbles[rightSeat] ? 'z-30' : ''
+          ]"
         >
+          <SeatChatBubble :seat-index="rightSeat" placement="left" />
           <AvatarBadge :avatar-id="seatInfo(rightSeat).avatar" :size="24" />
           <div class="text-[10px] font-semibold mt-0.5 truncate max-w-full">{{ seatInfo(rightSeat).nickname }}</div>
           <div class="text-[10px] text-champagne-200 font-medium">{{ view.cardCounts[rightSeat] }}张</div>
@@ -263,7 +274,12 @@
       </div>
 
       <!-- Bottom: My Action Bar + My 27 Hand Cards -->
-      <div class="flex flex-col gap-1 z-20 shrink-0">
+      <div
+        data-seat-card="self"
+        class="relative flex flex-col gap-1 shrink-0"
+        :class="roomStore.activeSeatBubbles[mySeat] ? 'z-30' : 'z-20'"
+      >
+        <SeatChatBubble :seat-index="mySeat" placement="above" />
         <!-- Action Controls -->
         <div class="flex flex-wrap items-center justify-between gap-1.5 px-1">
           <div class="flex items-center gap-1">
@@ -308,6 +324,11 @@
           </div>
 
           <div v-if="view.phase === 'PLAYING' && isMyTurn" class="flex items-center gap-1.5">
+            <span
+              class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow animate-pulse shrink-0"
+            >
+              轮到你
+            </span>
             <button
               v-if="canPassNow"
               type="button"
@@ -377,10 +398,18 @@
       </div>
     </div>
 
+    <TurnAlert
+      :active="myActionTurn"
+      title="轮到你出牌"
+      :subtitle="canPassNow ? '请出牌或不出' : '自由出牌'"
+      accent="amber"
+      :trigger-key="turnAlertKey"
+    />
+
     <!-- Previous Trick Modal -->
     <div
       v-if="showPrevTrick"
-      class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       @click.self="showPrevTrick = false"
     >
       <div class="bg-slate-900 border border-white/15 rounded-2xl p-4 max-w-sm w-full text-center">
@@ -413,7 +442,7 @@
     <!-- Rules Modal -->
     <div
       v-if="showRulesModal"
-      class="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       @click.self="showRulesModal = false"
     >
       <div class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-3xl p-5 max-w-md w-full max-h-[85vh] overflow-y-auto">
@@ -444,6 +473,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, Info, Volume2, VolumeX } from 'lucide-vue-next';
 import AvatarBadge from '@/components/AvatarBadge.vue';
+import BgmControl from '@/components/BgmControl.vue';
+import GameChatControl from '@/components/GameChatControl.vue';
+import SeatChatBubble from '@/components/SeatChatBubble.vue';
+import TurnAlert from '@/components/TurnAlert.vue';
 import type { RoomSeat } from '@/core/room/types';
 import { useAppStore } from '@/stores/app';
 import { useRoomStore } from '@/stores/room';
@@ -510,7 +543,13 @@ onBeforeUnmount(async () => {
 });
 
 const isMyTurn = computed(() => view.value?.currentTurn === mySeat.value);
+const myActionTurn = computed(
+  () => view.value?.phase === 'PLAYING' && isMyTurn.value && !view.value?.trusteeSeats[mySeat.value]
+);
 const canPassNow = computed(() => Boolean(view.value?.lastPlay && view.value.lastPlay.seatIndex !== mySeat.value));
+const turnAlertKey = computed(
+  () => `${view.value?.roundNumber}-${view.value?.lastPlay?.seatIndex ?? 'free'}-${view.value?.myHand.length}`
+);
 
 const selectedCards = computed(() => {
   const idSet = new Set(selectedIds.value);

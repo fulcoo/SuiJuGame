@@ -2,14 +2,18 @@ import type { GameModule, GameSettlement } from '@/core/game/types';
 import {
   PROTOCOL_VERSION,
   type AuthOkPayload,
+  type ChatMessageItem,
+  type ChatMessageKind,
   type JoinRoomPayload,
   type ProtocolMessage,
   type ProtocolMessageType,
-  type StateSnapshotPayload
+  type SendChatPayload,
+  type StateSnapshotPayload,
+  type UpdateProfilePayload
 } from '@/core/protocol/types';
 import type { PendingPlayer, RoomSeat, RoomSnapshotPublic, RoomStatus } from '@/core/room/types';
 import { gameRegistry } from '@/games/registry';
-import { randomId } from '@/utils/id';
+import { randomId, sanitizeAvatar } from '@/utils/id';
 import type { ServerTransport } from '../transport/types';
 
 export interface HostServerOptions {
@@ -67,6 +71,7 @@ export class HostServer {
   private recentRequests: string[] = [];
   private recentRequestSet = new Set<string>();
   private rateCounters = new Map<string, number[]>();
+  private chatRateCounters = new Map<string, number[]>();
   private opQueue: Promise<void> = Promise.resolve();
 
   constructor(transport: ServerTransport, options: HostServerOptions) {
@@ -113,6 +118,7 @@ export class HostServer {
       this.aiTimer = null;
     }
     await this.broadcastAll('ROOM_CLOSED', { reason: '房主已关闭房间' });
+    this.chatRateCounters.clear();
     this.status = 'closed';
     await this.transport.stop();
   }
@@ -374,6 +380,14 @@ export class HostServer {
         await this.handleGameAction(connId, session, msg);
         break;
 
+      case 'UPDATE_PROFILE':
+        await this.handleUpdateProfile(connId, session, msg);
+        break;
+
+      case 'CHAT_MESSAGE':
+        await this.handleChatMessage(connId, session, msg);
+        break;
+
       default:
         await this.sendError(connId, msg.requestId, msg.playerId, 'UNKNOWN_TYPE', `未知消息类型: ${msg.type}`);
     }
@@ -401,7 +415,7 @@ export class HostServer {
       }
       existing.connId = connId;
       existing.nickname = payload.nickname || existing.nickname;
-      existing.avatar = payload.avatar || existing.avatar;
+      existing.avatar = payload.avatar ? sanitizeAvatar(payload.avatar) : existing.avatar;
       this.playerByConn.set(connId, existing.playerId);
       const seat = this.seats[existing.seatIndex];
       if (seat) {
@@ -432,8 +446,8 @@ export class HostServer {
     }
 
     const sessionToken = randomId('tok', 16);
-    const nickname = (payload.nickname || '玩家').slice(0, 20);
-    const avatar = payload.avatar || 'av1';
+    const nickname = (payload.nickname || '玩家').slice(0, 16);
+    const avatar = sanitizeAvatar(payload.avatar);
 
     if (!isHost && this.requireApproval) {
       if (existing?.connId && existing.connId !== connId) {
@@ -829,6 +843,7 @@ export class HostServer {
       await this.stop();
       return;
     }
+    this.chatRateCounters.delete(session.playerId);
     this.pendingPlayers = this.pendingPlayers.filter((p) => p.playerId !== session.playerId);
     if (session.seatIndex !== null && this.status === 'waiting') {
       this.clearSeat(session.seatIndex);
@@ -846,6 +861,100 @@ export class HostServer {
     }
     this.stateVersion++;
     await this.broadcastSnapshots();
+  }
+
+  private async handleUpdateProfile(
+    connId: string,
+    session: ClientSession,
+    msg: ProtocolMessage
+  ): Promise<void> {
+    const payload = (msg.payload ?? {}) as UpdateProfilePayload;
+    let changed = false;
+
+    if (typeof payload.nickname === 'string') {
+      const trimmed = payload.nickname.trim().slice(0, 16);
+      if (trimmed) {
+        session.nickname = trimmed;
+        changed = true;
+      }
+    }
+
+    if (typeof payload.avatar === 'string') {
+      session.avatar = sanitizeAvatar(payload.avatar);
+      changed = true;
+    }
+
+    if (session.seatIndex !== null && this.seats[session.seatIndex]) {
+      this.seats[session.seatIndex].nickname = session.nickname;
+      this.seats[session.seatIndex].avatar = session.avatar;
+    }
+
+    const pending = this.pendingPlayers.find((p) => p.playerId === session.playerId);
+    if (pending) {
+      pending.nickname = session.nickname;
+      pending.avatar = session.avatar;
+    }
+
+    if (changed) {
+      this.stateVersion++;
+    }
+    await this.broadcastSnapshots(connId, msg.requestId);
+  }
+
+  private async handleChatMessage(
+    connId: string,
+    session: ClientSession,
+    msg: ProtocolMessage
+  ): Promise<void> {
+    if (!session.approved || session.seatIndex === null) {
+      await this.sendError(connId, msg.requestId, msg.playerId, 'NO_SEAT', '入座后才可发送互动消息');
+      return;
+    }
+
+    const now = Date.now();
+    const recent = (this.chatRateCounters.get(session.playerId) ?? []).filter((t) => now - t < 4000);
+    if (recent.length >= 5) {
+      this.chatRateCounters.set(session.playerId, recent);
+      await this.sendError(connId, msg.requestId, msg.playerId, 'CHAT_COOLDOWN', '发送太快啦，请稍候再试');
+      return;
+    }
+
+    const payload = (msg.payload ?? {}) as Partial<SendChatPayload>;
+    const validKinds: ChatMessageKind[] = ['emoji', 'quick', 'text'];
+    const kind: ChatMessageKind = validKinds.includes(payload.kind as ChatMessageKind)
+      ? (payload.kind as ChatMessageKind)
+      : 'text';
+    const maxLen = kind === 'emoji' ? 16 : kind === 'quick' ? 40 : 80;
+    const rawContent = typeof payload.content === 'string' ? payload.content.trim() : '';
+    const content = rawContent.slice(0, maxLen);
+
+    if (!content) {
+      await this.sendError(connId, msg.requestId, msg.playerId, 'EMPTY_CHAT_MESSAGE', '消息内容不能为空');
+      return;
+    }
+
+    recent.push(now);
+    this.chatRateCounters.set(session.playerId, recent);
+
+    const item: ChatMessageItem = {
+      id: randomId('msg', 8),
+      roomId: this.roomId,
+      playerId: session.playerId,
+      seatIndex: session.seatIndex,
+      nickname: session.nickname,
+      avatar: session.avatar,
+      kind,
+      content,
+      emojiId: typeof payload.emojiId === 'string' ? payload.emojiId.slice(0, 24) : undefined,
+      phraseId: typeof payload.phraseId === 'string' ? payload.phraseId.slice(0, 24) : undefined,
+      timestamp: now
+    };
+
+    for (const target of this.sessionsByPlayer.values()) {
+      if (!target.connId) continue;
+      const reqId = target.connId === connId ? msg.requestId : undefined;
+      await this.sendToConn(target.connId, 'CHAT_MESSAGE', target.playerId, item, reqId);
+    }
   }
 
   private async handleGameAction(
